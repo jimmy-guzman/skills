@@ -22,17 +22,17 @@ When `threads.unknown` is above zero, say that many threads may be open or resol
 
 ## Thread check
 
-Used by Novel only and Re-review. Before the verdict, check each open thread against the new head. A thread blocks only when the head still has the problem it names and it was raised against this change. Add the blocking ones to the verdict line, as in `Not ready: 1 Major (2), 2 open threads.` The rest don't count toward the verdict. List each one under the verdict, one line per thread: `fixed at <short sha>: <file:line>, can be resolved`, `still open: <file:line>`, or `not from this change`.
+Used by Novel only and Re-review. Before the verdict, check each open thread against the new head. A thread blocks only when the head still has the problem it names and it was raised against this change. Add the blocking ones to the verdict line, as in `Not ready: 1 issue (2), 2 open threads.` The rest don't count toward the verdict. List each one under the verdict, one line per thread: `fixed at <short sha>: <file:line>, can be resolved`, `still open: <file:line>`, or `not from this change`.
 
 ## Re-review
 
 The earlier rounds already reviewed the code up to `last_reviewed_sha`, which below is `<last>`. A full review every round finds new opinions on code nobody touched, and the rounds never end. So only new code gets a full review; old code is checked only for bugs that block the merge.
 
 1. Fetch it: `git fetch <remote> <last>`. If the fetch fails, `git merge-base --is-ancestor <last> <head_sha>` exits non-zero, or `git merge-base <remote>/<base_ref> <last>` differs from `git merge-base <remote>/<base_ref> <head_sha>`, the branch was rebased, force-pushed, or had its base merged in. Run a full review instead, and say so on the `Reviewed:` line: `Full review: <short last> is no longer in the branch.`, or `Full review: <base_ref> was merged in since <short last>.` when only the merge-base check tripped.
-2. **Delta**: diff `<last>...<head_sha>` with §1's exclusions, build its pack, and pick reviewers from §3's rules sized on this diff. Its findings take every group.
-3. **Full PR**: build a second pack from the full PR diff and run one Bugs reviewer on it, with the thread anchors. From its batch, keep only findings that would land in Must fix. The rest go to the left-out file as `earlier code, not must fix`, before §4, so nobody verifies them.
+2. **Delta**: diff `<last>...<head_sha>` with §1's exclusions, build its pack, and pick reviewers from §3's rules sized on this diff. Its findings take every label.
+3. **Full PR**: build a second pack from the full PR diff and run one Bugs reviewer on it, with the thread anchors. From its batch, keep only Critical and Major issues. The rest go to the left-out file as `earlier code, not Critical or Major`, before §4, so nobody verifies them.
 4. Run the Thread check above.
-5. Verify both batches as in §4. Report as in §5, titled `Re-review since <short last>`. The `Reviewed:` line names both scopes: `delta <short last>..<short head> (3 files), full PR for must-fix bugs.`
+5. Verify both batches as in §4. Report as in §5, titled `Re-review since <short last>`. The `Reviewed:` line names both scopes: `delta <short last>..<short head> (3 files), full PR for Critical and Major bugs.` Continue numbering after `last_number` from `pr.py state`.
 
 ## Novel only
 

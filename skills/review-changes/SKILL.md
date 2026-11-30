@@ -129,48 +129,56 @@ Each reviewer's findings are one batch. Run steps 1 and 2 on a batch as soon as 
 
    Without subagents, verify each finding yourself with that file, one at a time, starting from the quoted line rather than the reviewer's explanation.
 3. A verifier's `new` list is a batch of its own: run step 1 on it, then step 2, and the verifier that raised it never verifies it, the same rule as a reviewer and its own findings. One that holds takes a number in §5 like any other finding. The verifier's `left_out` lines join the reviewers' for the `Left out:` count. A `new` list from that second round isn't sent round again: it counts in `Left out:` as unverified. Nothing a verifier wrote in `evidence` about a different problem is a finding until it has been through this.
-4. Keep Reproduced and Traced findings. The rest go to the left-out count in §5 with their reasons. A kept finding with `outside` true (after any verifier change) goes to §5's "Worth an issue", not to a group.
+4. Keep Reproduced and Traced findings. The rest go to the left-out count in §5 with their reasons. A kept finding with `outside` true (after any verifier change) is pre-existing in §5: it goes last under Non-blocking.
 5. Once every batch is back, merge duplicates across batches into the finding that found the cause. Keep the worse severity and the stronger label, Reproduced over Traced. When the verifiers disagree, one Refuted and one Reproduced or Traced, that's a conflict, not a win: label it Unverified, or send it to one fresh verifier with both pieces of evidence.
 
 ### 5. Report and stop
 
-The report is read top to bottom once, so each line earns its place. Order: `Change:`, the verdict, `Reviewed:`, `Scope:`, the groups, the footer, `Worth an issue`, `Left out:`, the closing line. "Worth an issue" findings never count toward the verdict.
+The report is read top to bottom once, so each line earns its place. Order: `Change:`, the verdict, `Reviewed:`, `Scope:`, the groups, the footer, `Left out:`, the closing line.
 
 - `Change:` two or three sentences on what the change does and how, from the Bugs reviewer's `summary` (the lone reviewer's when Bugs didn't run). Never write it yourself: you haven't read the diff.
-- The verdict, first match wins:
-  - `Not ready:` when Must fix or Should fix has anything, with counts and finding numbers: `Not ready: 1 Major (1), 2 should fix (3, 4).` Append questions: `1 question (2).`
+- The verdict counts Blocking items by label, never by severity, first match wins:
+  - `Not ready:` when Blocking holds an issue or a suggestion, with counts and numbers: `Not ready: 1 issue (1), 1 suggestion (3).` Append questions: `1 question (2).`
   - `Ready once answered:` when only questions stand in the way, with their numbers: `Ready once answered: 2, 5.` The author may answer and be done, or the answer may become a fix.
-  - `Ready.` and the count of Nice to have findings, or `Ready. Nothing to fix.`
+  - `Ready.` and the count of nitpicks, as `Ready. 2 nitpicks.`, or `Ready. Nothing to fix.`
 - `Reviewed:` what was reviewed, against which sources, the load Bugs judged scale against (when it reported one), then what ran: `Ran the tab tests.` or `Nothing was run.` Say nothing about what wasn't run.
 - `Scope:` the Spec reviewer's Scope verdict as it wrote it, with finding ids swapped for report numbers: `Scope: all 6 files within issue #41.` or `Scope: 2 of 6 files outside issue #41: src/lib/retry.ts (3), .eslintrc (4).` A file whose finding §4 refuted comes off the line; one whose finding was unverified or its quote not found keeps its name with no number. Left out when Spec didn't run (§3 rule 4).
 
-Group the findings by what to do, and number straight through so "apply 1-4" spans groups:
+Labels follow [Conventional Comments](https://conventionalcomments.org): each title starts with what the item is, and its group says whether it blocks the merge.
 
-- **Must fix**: Critical and Major findings that aren't questions.
-- **Questions**: every finding with a `source_fix`. The code and a spec or doc disagree, and the source may be the side that's wrong, so the user picks. A question that merged with a Bugs or rule finding on the same lines isn't one: that finding stands on its own evidence. Nor is one the verifier settled (`settles` set): it takes the winning side as its fix (`fix` for `code`, `source_fix` for `source`) and goes to the group its severity and `sees` pick, with the deciding line in `Evidence:`.
-- **Nice to have**: Minor findings whose `sees` (or `does`, if `sees` is empty) names no effect a user hits today: a cosmetic fix (naming, comment-only, typo) or a trigger only reachable in a hypothetical or future config.
-- **Should fix**: every other finding, and all cuts, as long as it names a concrete cost: a written rule it breaks, a branch no test covers, code that must change together with other code, or a trap at a `file:line`. Should fix blocks the merge, so a finding that is only taste goes to Nice to have.
+- `issue`: wrong behavior, or a broken written rule, that names a concrete cost: a rule it breaks, a branch no test covers, code that must change together with other code, or a trap at a `file:line`.
+- `question`: a finding with a `source_fix`. The code and a spec or doc disagree, and the source may be the side that's wrong, so the user picks. A question that merged with a Bugs or rule finding on the same lines isn't one: that finding stands on its own evidence. Nor is one the verifier settled (`settles` set): it takes the winning side as its fix (`fix` for `code`, `source_fix` for `source`) and the label its severity and `sees` pick, with the deciding line in `Evidence:`.
+- `suggestion (<tag>)`: a cut that names a concrete cost, with its tag as the decoration: `suggestion (yagni)`. A cut that is only taste is a `nitpick (<tag>)`.
+- `nitpick`: a Minor finding whose `sees` (or `does`, if `sees` is empty) names no effect a user hits today: a cosmetic fix (naming, comment-only, typo), a trigger only reachable in a hypothetical or future config, or taste with no concrete cost.
+- `(pre-existing)`: a decoration added to any label when the finding has `outside` true. The change didn't cause it.
 
-Inside a group, worst first, cuts last. Leave out an empty group. Put a blank line after each group label, so a list that starts past 1 still renders as a list.
+Two groups:
+
+- **Blocking**: issues, then questions, worst first inside each, then suggestions in file order.
+- **Non-blocking**: nitpicks, then pre-existing items, worst first, then Quick win before Heavy lift; nitpick cuts go after the other nitpicks, in file order. Pre-existing items never count toward the verdict, and there is no cap on them.
+
+Leave out an empty group. Put a blank line after each group label, so a list that starts past 1 still renders as a list.
+
+IDs: number straight through both groups so "apply 1-4" spans them; a question's sides are its number plus a letter (`2a`); left-out items are `L1`, `L2` (below). A number never changes once printed: not when the user cuts the report, not in a re-review round, not on a posted comment. Gaps are fine.
 
 Each finding has:
 
-- A title that is the fix, as a command.
+- A title: the label, then the fix as a command (`1. issue: Fall back to the previous tab`).
 - A label line: severity | effort | evidence, plus a fourth field for a Standards or Spec finding: its source in a few words (`AGENTS.md`, `issue #41`).
 - `file:line`.
 - Up to three plain sentences: what triggers it, what the code does, what the user ends up seeing. Then the fix.
 - An `Evidence:` line: the command and the failing output for Reproduced, or the file:line steps for Traced. Leave it out when the prose already shows the whole path. When §4 changed the severity, say why here.
 - A diff of the fix when it is a few lines, in a ```` ```diff ```` fence so the `-` and `+` lines don't render as a list. A heavy lift gets the approach in a sentence. In Suggest mode, name the file, the symbol, and the change precisely enough that someone without this conversation can make it.
 
-A question differs in two places. Its title asks which side is right and names the source. In place of the fix, two lines lettered after its number, so the user answers with the label they see: `2a. If <source> holds:` and the code fix, then `2b. If <source> is out of date:` and the `source_fix`. Its `Evidence:` line names what was checked and why it didn't settle it. Then one line, `Recommended: 2a, <evidence>.`, when the evidence favors a side (the source predates the change, the code contradicts a test, the author commented on the thread). Else `No recommendation: <what would settle it>.` In Suggest mode, leave that line out: the author holds the context to pick, and the two `If` lines already name the source.
+A question differs in two places. Its title, after `question:`, asks which side is right and names the source. In place of the fix, two lines lettered after its number, so the user answers with the label they see: `2a. If <source> holds:` and the code fix, then `2b. If <source> is out of date:` and the `source_fix`. Its `Evidence:` line names what was checked and why it didn't settle it. Then one line, `Recommended: 2a, <evidence>.`, when the evidence favors a side (the source predates the change, the code contradicts a test, the author commented on the thread). Else `No recommendation: <what would settle it>.` In Suggest mode, leave that line out: the author holds the context to pick, and the two `If` lines already name the source.
 
 A design-choice question has the question as its title and, in place of the a/b lines, one line: `Answer, or write the reason in the PR description (a code comment when there is no PR).`
 
-A cut is one line: `file:line`, tag, what it is, what replaces it.
+A cut has the same shape, shorter: the title is the replacement as a command, the label line holds only its evidence (reviewers give cuts no severity or effort, and the tag is in the title), and one sentence says what the cut code is.
 
-"Worth an issue" holds verified findings the change didn't cause (`outside`). Show at most three, worst severity first, then Quick win before Heavy lift, labeled `W1`, `W2`, `W3` so the user can name one. Each has the finding's title, label line, `file:line`, one sentence on what the user hits, and the fix (a diff when it is a few lines), then one line: `Recommended: apply here.` for a Quick win in a file this change touches, else `Recommended: file it.` In Suggest mode, leave out the `Recommended:` line: the author decides. Never leave out the label line: it is the cost and risk the user weighs.
+A pre-existing item adds one line after its fix: `Recommended: apply here.` for a Quick win in a file this change touches, else `Recommended: file it.` In Suggest mode, leave that line out: the author decides.
 
-Labels:
+Label line fields:
 
 - Severity and effort: from the reviewer, as the verifier left them. [references/reviewer-common.md](references/reviewer-common.md) defines both; when merged duplicates disagree, keep the worse.
 - Evidence: Reproduced or Traced, from §4. Nothing else reaches the numbered list.
@@ -182,13 +190,13 @@ Print the report as plain markdown, never inside a code fence: a fence shows it 
 ````text
 Change: Closing a tab now picks a neighbour instead of leaving none active, and each tab remembers its caret so switching back restores it. Both live in the tabs store, with the caret as a new field on TabState. A retry wrapper is added around the note read, in a new module.
 
-Not ready: 1 Major (1), 1 should fix (3). 1 question (2).
+Not ready: 1 issue (1), 1 suggestion (3). 1 question (2).
 Reviewed: uncommitted changes (6 files, lockfile left out) against AGENTS.md and issue #41. Load assumed: one user, desktop app. Ran the tab tests.
 Scope: 1 of 6 files outside issue #41: src/lib/retry.ts (3).
 
-Must fix
+Blocking
 
-1. Fall back to the previous tab when the last one closes
+1. issue: Fall back to the previous tab when the last one closes
    Major | Quick win | Reproduced
    `src/store/tabs.ts:88`
    Closing the last tab reads `next[index]`, which is past the end after the removal. The app is left with tabs open and none active.
@@ -199,9 +207,7 @@ Must fix
    +  const active = next[Math.min(index, next.length - 1)] ?? null;
    ```
 
-Questions
-
-2. Should a tab keep its scroll position, as issue #41 asks?
+2. question: Should a tab keep its scroll position, as issue #41 asks?
    Minor | Heavy lift | Traced | issue #41
    `src/store/tabs.ts:40`
    Issue #41 asks for scroll and caret to survive a tab switch. The change saves the caret only, so switching back lands at the top.
@@ -210,30 +216,29 @@ Questions
    2b. If issue #41 is out of date: drop scroll from its acceptance list.
    Recommended: 2a, issue #41 was edited after the branch was cut and still lists scroll.
 
-Should fix
+3. suggestion (yagni): Call `readNote` directly
+   Traced
+   `src/lib/retry.ts:1-40`
+   A retry wrapper around a local, idempotent call with one caller.
 
-3. `src/lib/retry.ts:1-40` yagni: retry wrapper around a local, idempotent call with one caller. Call `readNote` directly.
+Non-blocking
 
-Nice to have
-
-4. Delete the comment that restates the code
+4. nitpick: Delete the comment that restates the code
    Minor | Quick win | Traced | AGENTS.md
    `src/store/tabs.ts:70-74`
    AGENTS.md allows doc comments only, and this one repeats the next four lines.
 
-Standards (AGENTS.md): 4. Walked 12 rules against 6 changed files.
-Spec (issue #41): Completeness 2.
-
-Worth an issue
-
-W1. Count hidden matches in the find label
+5. issue (pre-existing): Count hidden matches in the find label
    Minor | Quick win | Traced
    `src/editor/find.ts:52`
    Searching in source mode with matches inside folded blocks shows "0 / 0". Count matches in the full document, not the visible ranges.
    Recommended: file it.
 
+Standards (AGENTS.md): 4. Walked 12 rules against 6 changed files.
+Spec (issue #41): Completeness 2.
+
 Left out: 1 judgment call, 2 unverified, 1 refuted. Say "show left out" to see them.
-Say "apply", or name the numbers. For a question, pick a side: "2a" or "2b". For a W item, say "apply W1" or "file W1".
+Say "apply", or name the numbers. For a question, pick a side: "2a" or "2b". For a pre-existing item, say "apply 5" or "file 5".
 ````
 
 With nothing to report:
@@ -251,18 +256,18 @@ Spec (issue #52): none.
 
 Before writing the last line, say the mode out loud: Apply or Suggest. Then close with:
 
-- **Apply**: `Say "apply", or name the numbers.` With a two-sided question, add `For a question, pick a side: "2a" or "2b".` With W items, add `For a W item, say "apply W1" or "file W1".`
-- **Suggest**: `Nothing applied. For an agent: verify each item against the current code, fix the ones that still hold, and skip the rest with a one-line reason.` With W items, add `W items predate this change: they are for awareness, not for this PR.` With questions, add `Ask the author each question before acting on it.` The report must stand alone here, because it gets handed to the author or pasted to their agent: don't refer to the conversation, and reprint it in full after any cut.
+- **Apply**: `Say "apply", or name the numbers.` With a two-sided question, add `For a question, pick a side: "2a" or "2b".` With pre-existing items, add `For a pre-existing item, say "apply 5" or "file 5".` with its number.
+- **Suggest**: `Nothing applied. For an agent: verify each item against the current code, fix the ones that still hold, and skip the rest with a one-line reason.` With pre-existing items, add `Pre-existing items predate this change: they are for awareness, not for this PR.` With questions, add `Ask the author each question before acting on it.` The report must stand alone here, because it gets handed to the author or pasted to their agent: don't refer to the conversation, and reprint it in full after any cut.
 
-The report holds only what to act on. Judgment calls, unverified, refuted, and quote-not-found findings only get counted in the `Left out:` line, by kind. "Worth an issue" lists at most three; the rest go into the left-out file and count there as "N more worth an issue". Leave out the `Left out:` line when it has nothing. Never write the counts from memory: before the report, write every reviewer's and verifier's `left_out` line and every dropped finding to one temp file. Merge duplicates into one entry. Then number what remains `L1`, `L2`, one line each: `file:line`, kind, and why, with what would settle an unverified one and the proof for a refuted one. The `Left out:` counts are a tally of that file by kind. On "show left out", print that file, then one line per none Spec verdict with what the reviewer checked.
+The report holds only what to act on. Judgment calls, unverified, refuted, and quote-not-found findings only get counted in the `Left out:` line, by kind. Leave out the `Left out:` line when it has nothing. Never write the counts from memory: before the report, write every reviewer's and verifier's `left_out` line and every dropped finding to one temp file. Merge duplicates into one entry. Then number what remains `L1`, `L2`, one line each: `file:line`, kind, and why, with what would settle an unverified one and the proof for a refuted one. The `Left out:` counts are a tally of that file by kind. On "show left out", print that file, then one line per none Spec verdict with what the reviewer checked.
 
-Don't trim the report. When it runs past eight numbered items, add this above the last line, and treat what the user keeps as the list:
+Don't trim the report. When it runs past eight numbered items, add this above the last line, and treat what the user keeps as the list, numbers unchanged:
 
 ```text
-This is long. Anything to cut? For example "drop nice to have", "must fix only", or numbers.
+This is long. Anything to cut? For example "drop non-blocking", "drop pre-existing", or numbers.
 ```
 
-For a PR, rerun `scripts/pr.py state`, then add one line after the report, outside it, so the report still hands off clean: `Post these to <ref>, plus a summary comment? Say "post", or name the numbers. Say "no summary" to post only the findings.` With W items, add `W items post as one general comment for awareness; say "no awareness" to skip it.` With questions, add `Questions post as questions for the author.` With a two-sided one, add `Answer one first ("2a") to post only that side.` Say if the PR merged or closed during the review, and if a read-only or planning mode must be turned off first. Then wait.
+For a PR, rerun `scripts/pr.py state`, then add one line after the report, outside it, so the report still hands off clean: `Post these to <ref>, plus a summary comment? Say "post", or name the numbers. Say "no summary" to post only the findings.` With pre-existing items, add `Pre-existing items post as one general comment for awareness; say "no awareness" to skip it.` With questions, add `Questions post as questions for the author.` With a two-sided one, add `Answer one first ("2a") to post only that side.` Say if the PR merged or closed during the review, and if a read-only or planning mode must be turned off first. Then wait.
 
 Then stop. Don't edit anything yet.
 

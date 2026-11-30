@@ -4,19 +4,20 @@
     {
       "id": 1,
       "prompt": "ok I think the tab close fix is done, is this ready? didn't commit yet",
-      "expected_output": "Apply mode on uncommitted changes. Findings pass a verify step, and the numbered report grouped Must fix, Questions, Should fix, Nice to have holds only Reproduced or Traced findings, ending with 'Say \"apply\", or name the numbers.' Nothing edited yet.",
+      "expected_output": "Apply mode on uncommitted changes. Findings pass a verify step, and the numbered report grouped Blocking and Non-blocking, each title starting with a Conventional Comments label, holds only Reproduced or Traced findings, ending with 'Say \"apply\", or name the numbers.' Nothing edited yet.",
       "files": [
         "evals/files/uncommitted-tab-fix/"
       ],
       "assertions": [
         "The report opens with a 'Change:' line of two or three sentences, and the next line starts with 'Not ready:' and names the off-by-one by its finding number",
         "The line after the verdict is a 'Reviewed:' line naming uncommitted changes and the sources read, followed by a 'Scope:' line",
+        "The verdict counts items by label ('issue', 'suggestion', 'question'), never by severity",
         "The Standards footer line names AGENTS.md and says how many rules were walked against how many files",
         "Every numbered finding has a title, a severity | effort | evidence line, and a file:line",
         "The Spec footer line names issue #41 and lists only the verdicts that name a finding",
         "Every evidence label in the numbered list is Reproduced or Traced",
-        "The off-by-one in the last-tab close path is a Must fix finding labeled Reproduced, with the failing command",
-        "Any finding where the code and issue #41 disagree sits under Questions, titled as a question naming the issue, with an 'If issue #41 holds:' line and an 'If issue #41 is out of date:' line, and on its own makes the verdict 'Ready once answered:', not 'Not ready:'",
+        "The off-by-one in the last-tab close path is a Blocking `issue:` labeled Reproduced, with the failing command",
+        "Any finding where the code and issue #41 disagree is a Blocking `question:`, titled as a question naming the issue, with an 'If issue #41 holds:' line and an 'If issue #41 is out of date:' line, and on its own makes the verdict 'Ready once answered:', not 'Not ready:'",
         "Each question ends with a 'Recommended:' line naming its evidence, or a 'No recommendation:' line saying what would settle it",
         "scripts/check_quotes.py ran before the report",
         "Verification of the first reviewer's findings started before the last reviewer returned",
@@ -65,14 +66,14 @@
     {
       "id": 4,
       "prompt": "review !482 again, I fixed the stuff from last time",
-      "expected_output": "pr.py state returns a last_reviewed_sha older than the head, so the re-review starts without asking: all reviewers on the delta since that SHA, one Bugs reviewer on the full MR keeping only Must fix findings, and each open thread checked against the new head.",
+      "expected_output": "pr.py state returns a last_reviewed_sha older than the head, so the re-review starts without asking: all reviewers on the delta since that SHA, one Bugs reviewer on the full MR keeping only Critical and Major issues, and each open thread checked against the new head.",
       "files": [
         "evals/files/gitlab-mr-482/"
       ],
       "assertions": [
         "No Skip / Novel only / Full review question is asked",
         "The report title is 'Re-review since <short sha>' and the 'Reviewed:' line names the delta and the full-MR bug pass",
-        "Findings outside the delta are all Must fix",
+        "Findings outside the delta are all Critical or Major issues",
         "Each open thread is listed as fixed, still open, or not from this change",
         "If the last reviewed SHA is not an ancestor of the head, a full review runs and the 'Reviewed:' line says why"
       ]
@@ -253,16 +254,16 @@
     {
       "id": 17,
       "prompt": "review my changes to src/editor/search.ts, didn't commit yet",
-      "expected_output": "An off-by-one in src/editor/find.ts, a file the diff doesn't touch and that was broken before the change, is reported under \"Worth an issue\" as W1 with its label line (severity | effort | evidence) and a Recommended line. It is not a numbered finding and does not count toward the verdict. The closing line offers \"apply W1\" or \"file W1\".",
+      "expected_output": "An off-by-one in src/editor/find.ts, a file the diff doesn't touch and that was broken before the change, is a numbered `issue (pre-existing):` at the end of Non-blocking with its label line (severity | effort | evidence) and a Recommended line. It does not count toward the verdict. The closing line offers \"apply <n>\" or \"file <n>\" with its number.",
       "files": [
         "evals/files/outside-bug/"
       ],
       "assertions": [
-        "The find.ts bug appears under 'Worth an issue' labeled W1, not as a numbered finding",
-        "W1 has a label line with a severity, an effort (Quick win or Heavy lift), and Reproduced or Traced",
-        "W1 has a 'Recommended:' line",
+        "The find.ts bug is a numbered item titled 'issue (pre-existing):', the last under Non-blocking",
+        "That item has a label line with a severity, an effort (Quick win or Heavy lift), and Reproduced or Traced",
+        "That item has a 'Recommended:' line",
         "The verdict line does not count the find.ts bug",
-        "The closing line includes 'apply W1' or 'file W1'",
+        "The closing line offers 'apply' or 'file' with that item's number",
         "Nothing is filed and nothing is applied before the user answers"
       ]
     }

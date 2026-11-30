@@ -58,7 +58,7 @@ elif ep.endswith("/files"):
 elif ep.endswith("/reviews") and post:
     print(json.dumps({"id": 7001}))
 elif ep.endswith("/reviews"):
-    print(json.dumps([[{"id": 1, "body": "<!-- review-changes: 0f0f0f0 -->",
+    print(json.dumps([[{"id": 1, "body": "<!-- review-changes: 0f0f0f0 -->\n**4. issue (blocking): Old**",
                         "submitted_at": "2026-02-01T00:00:00Z"}]]))
 elif "/reviews/" in ep and ep.endswith("/comments"):
     sent = [json.loads(json.loads(l)["body"]) for l in open(os.environ["FAKE_LOG"])
@@ -80,6 +80,10 @@ elif ep.endswith("/comments") and not post and "/pulls/" in ep:
                            "body": "file-level note"}] if os.environ.get("FAKE_EXTRA") else [])]))
 elif ep.endswith("/comments") and not post:
     print(json.dumps([[]]))
+elif ep.endswith("/reviews/7001") and "PUT" not in a:
+    print(json.dumps({"id": 7001, "body": "<!-- review-changes: 0f0f0f0 -->\nold"}))
+elif ep.endswith("/comments/991") and "PATCH" not in a:
+    print(json.dumps({"id": 991, "body": "<!-- review-changes: 1a2b3c4 -->\nold"}))
 elif "DELETE" in a:
     pass
 else:
@@ -180,6 +184,14 @@ class Targets(unittest.TestCase):
         ])
         self.assertEqual(marks[-1][1], "aaaaaaa")
 
+    def test_last_number_reads_awareness_comment(self):
+        self.assertEqual(pr.last_number([
+            (None, "<!-- review-changes: aaaaaaa -->\n**2. issue (blocking): Fix**"),
+            (None, "<!-- review-changes: aaaaaaa -->\n**Not from this PR, for awareness**\n\n**5. issue (non-blocking, pre-existing): Old**"),
+            (None, "**9. someone else's list, no marker**"),
+        ]), 5)
+        self.assertEqual(pr.last_number([]), 0)
+
     def test_marker_stripped_for_dedupe(self):
         self.assertEqual(pr.norm("<!-- review-changes: abc1234 -->\nbody\n"), "body")
 
@@ -227,6 +239,7 @@ class EndToEndGitHub(FakeGh):
         self.assertTrue(out["reviewed_at_head"])
         # The review body's marker is newer than the inline comment's.
         self.assertEqual(out["last_reviewed_sha"], "0f0f0f0")
+        self.assertEqual(out["last_number"], 4)
 
     def test_state_without_graphql(self):
         # Some sessions answer every GraphQL call with 403. state must still work,
@@ -383,6 +396,7 @@ class EndToEndGitHub(FakeGh):
         self.assertEqual((code, out["edit"]), (0, True), err)
         puts = [json.loads(l) for l in open(self.log) if '"PUT"' in l]
         self.assertTrue(puts[0]["argv"][-3].endswith("/reviews/7001"))
+        self.assertEqual(json.loads(puts[0]["body"]), {"body": "<!-- review-changes: 0f0f0f0 -->\nFix it"})
 
     def test_review_flag_refuses_delete(self):
         code, _, err = self.run_pr("delete", "285", "--comment", "7001", "--review")
@@ -505,6 +519,13 @@ class FollowUpGitLabGeneral(unittest.TestCase):
         self.calls = []
         self.c.api = lambda *a, body=None: self.calls.append((a, body)) or {"id": 7}
 
+    def test_edit_keeps_marker(self):
+        self.c.api = lambda *a, body=None: self.calls.append((a, body)) or {
+            "body": "<!-- review-changes: abc1234 -->\nold"}
+        self.c.edit("9100", "Fix it", general=True)
+        self.assertEqual(self.calls[-1], (("-X", "PUT", f"{self.c.mr}/notes/9100"),
+                                          {"body": "<!-- review-changes: abc1234 -->\nFix it"}))
+
     def test_resolve_general_finds_its_discussion(self):
         self.assertEqual(self.c.resolve("9100", general=True), "disc-2")
         self.assertEqual(self.calls, [(("-X", "PUT", f"{self.c.mr}/discussions/disc-2"),
@@ -576,7 +597,8 @@ class FollowUpGitHub(FakeGh):
         (w,) = self.writes()
         self.assertIn("PATCH", w["argv"])
         self.assertIn("repos/{owner}/{repo}/pulls/comments/991", w["argv"])
-        self.assertEqual(json.loads(w["body"]), {"body": "Fix it"})
+        # The marker survives the edit, so state still counts the post.
+        self.assertEqual(json.loads(w["body"]), {"body": "<!-- review-changes: 1a2b3c4 -->\nFix it"})
 
     def test_edit_general(self):
         code, _, _ = self.run_pr("edit", "285", "--comment", "991", "--general",

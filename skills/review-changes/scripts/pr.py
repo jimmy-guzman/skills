@@ -36,6 +36,7 @@ state prints one JSON object:
   provider, ref, state (open|closed|merged), draft, head_sha, base_ref, title,
   author, body (the PR description), threads {open, resolved, unknown, anchors[]},
   reviewed_shas[], reviewed_at_head, last_reviewed_sha (newest marker, or null),
+  last_number (highest **N. title in review-changes posts, or 0),
   files [{path, additions, deletions}]
 GitHub's REST API has no resolved flag, so resolved comes from GraphQL. Where
 GraphQL is blocked, state still works: each anchor's resolved is null and
@@ -192,6 +193,12 @@ def commentable_lines(patch):
 
 def norm(body):
     return MARKER_RE.sub("", body or "").strip()
+
+
+def keep_marker(old, body):
+    """An edit replaces the whole body; carry the old marker over so state still counts the post."""
+    m = MARKER_RE.search(old or "")
+    return f"{MARKER.format(m.group(1))}\n{norm(body)}" if m else body
 
 
 def patch_counts(patch):
@@ -370,8 +377,8 @@ class GitHub:
         return rid, [made.get((c["path"], norm(c["body"]))) for c in comments]
 
     def edit_review(self, rid, body):
-        self.api("-X", "PUT", f"repos/{{owner}}/{{repo}}/pulls/{self.number}/reviews/{rid}",
-                 body={"body": body})
+        url = f"repos/{{owner}}/{{repo}}/pulls/{self.number}/reviews/{rid}"
+        self.api("-X", "PUT", url, body={"body": keep_marker(self.api(url).get("body"), body)})
         return rid
 
     def post_general(self, ctx, body):
@@ -382,7 +389,8 @@ class GitHub:
         return f"repos/{{owner}}/{{repo}}/{'issues' if general else 'pulls'}/comments/{cid}"
 
     def edit(self, cid, body, general):
-        self.api("-X", "PATCH", self.comment_url(cid, general), body={"body": body})
+        url = self.comment_url(cid, general)
+        self.api("-X", "PATCH", url, body={"body": keep_marker(self.api(url).get("body"), body)})
         return cid
 
     def delete(self, cid, general):
@@ -556,7 +564,8 @@ class GitLab:
 
     def edit(self, cid, body, general):
         nid = self.note_id(cid, general)
-        self.api("-X", "PUT", f"{self.mr}/notes/{nid}", body={"body": body})
+        url = f"{self.mr}/notes/{nid}"
+        self.api("-X", "PUT", url, body={"body": keep_marker(self.api(url).get("body"), body)})
         return nid
 
     def delete(self, cid, general):
@@ -605,6 +614,12 @@ def review_marks(bodies):
     return sorted((t or "", m) for t, b in bodies for m in MARKER_RE.findall(b or ""))
 
 
+def last_number(bodies):
+    """Highest `**N.` item title in review-changes posts, so a re-review keeps numbering past it."""
+    return max((int(n) for _, b in bodies if MARKER_RE.search(b or "")
+                for n in re.findall(r"^\*\*(\d+)\.", norm(b), re.MULTILINE)), default=0)
+
+
 def cmd_state(args):
     c, provider = client(args)
     s = c.state()
@@ -630,6 +645,7 @@ def cmd_state(args):
         "reviewed_shas": reviewed,
         "reviewed_at_head": any(head.startswith(r) or r.startswith(head) for r in reviewed),
         "last_reviewed_sha": marks[-1][1] if marks else None,
+        "last_number": last_number(s["bodies"]),
         "files": s["files"],
     }, indent=1))
 

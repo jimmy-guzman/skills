@@ -29,7 +29,7 @@ flowchart TD
     A["1. Pin the diff + build pack<br/>snapshot.py, pack.py; Bugs starts here"] --> B["2. Find sources<br/>standards & spec docs"]
     B --> C["3. Run reviewers<br/>Standards / Spec join Bugs"]
     C --> D["4. Verify findings<br/>warm or fresh verifier"]
-    D --> E["5. Report<br/>grouped by action, stop"]
+    D --> E["5. Report<br/>Blocking / Non-blocking, stop"]
     E -->|"user: apply"| F["6. Apply + re-review<br/>same reviewers, diff of the fix"]
     E -->|"user: post"| G["7. Post to PR<br/>via pr.py only"]
 ```
@@ -125,8 +125,8 @@ round of `new` findings isn't sent round again; it counts as unverified.
 
 A code-vs-spec disagreement (a finding with a `source_fix`) is a question for
 the author, but the verifier tries to settle it first. When the evidence picks
-a side, it returns `settles: code` or `settles: source`, and the finding leaves
-Questions and takes the winning side as its fix. Only an unsettled one reaches
+a side, it returns `settles: code` or `settles: source`, and the finding stops
+being a question and takes the winning side as its fix. Only an unsettled one reaches
 the author.
 
 ## The report
@@ -140,16 +140,19 @@ The report leads with what a reader skims for, before any finding:
 - `Reviewed:` what was reviewed, against which sources, and what was run.
 - `Scope:` the Spec reviewer's verdict on which files sit outside the spec.
 
-Then the findings, grouped by action and numbered straight through, a footer
-line per source, and a `Left out:` count.
+Then the findings, labeled with [Conventional Comments](https://conventionalcomments.org)
+(`issue`, `question`, `suggestion`, `nitpick`), grouped Blocking and
+Non-blocking, and numbered straight through; a number never changes once
+printed. Then a footer line per source, and a `Left out:` count. The verdict
+counts Blocking items by label, never by severity.
 
 A problem the change didn't cause is still a finding, marked `outside: true`,
-so it gets the same quote check and verification. Up to three that survive
-show under "Worth an issue" as `W1` to `W3`, each with its severity and effort
-label (the cost and risk the user weighs) and a recommendation: apply here for
-a quick win in a touched file, otherwise file it. They never count toward the
-verdict, and a bare "apply" skips them. "apply W1" fixes one in this change;
-"file W1" hands it to whatever files issues in the session, since the skill
+so it gets the same quote check and verification. Every one that survives
+shows last under Non-blocking, decorated `(pre-existing)`, with its severity and
+effort label (the cost and risk the user weighs) and a recommendation: apply
+here for a quick win in a touched file, otherwise file it. They never count
+toward the verdict, and a bare "apply" skips them. "apply 5" fixes one in this
+change; "file 5" hands it to whatever files issues in the session, since the skill
 never files one itself. In Suggest mode they are for awareness only.
 
 ## Safety rails
@@ -193,13 +196,13 @@ GitHub that's one review whose body is the optional summary. On GitLab the
 findings post as draft notes and publish together, and the summary follows
 as a general comment; if the user already has unpublished drafts on the MR,
 the script refuses rather than publish those too. A finding outside the diff
-becomes a general comment, and W items post together as one general
+becomes a general comment, and pre-existing items post together as one general
 "for awareness" comment unless the user declines it. Every comment carries a
 `<!-- review-changes: <head_sha> -->` marker. The next run's preflight reads the
 newest marker, with or without a summary: at the current head it asks before
 reviewing again; at an older head it reviews only the delta since then, plus
-a must-fix Bugs pass on the full PR. `edit`, `delete`, `reply`, and `resolve` fix or
-dismiss a posted finding later.
+a Bugs pass on the full PR for Critical and Major issues. `edit`, `delete`,
+`reply`, and `resolve` fix or dismiss a posted finding later.
 
 ## Scripts at a glance
 
@@ -229,7 +232,7 @@ other's context.
 | Shared read surface | Each sub-agent builds its own diff/context | One `pack.py` run shared by every reviewer and verifier |
 | Line-number trust | Not mechanically checked | `check_quotes.py` confirms every quote sits at its claimed file:line before it's shown |
 | PR posting | Not in scope | Posts via `pr.py`, with a head-SHA marker so a PR isn't reviewed twice |
-| Report shape | Findings kept separate per axis, no cross-axis ranking | Findings merged into one list, grouped by action (Must fix / Questions / Should fix / Nice to have) across all reviewers; a code-vs-spec disagreement is a Question with both fixes, so the user picks which side is wrong |
+| Report shape | Findings kept separate per axis, no cross-axis ranking | Findings merged into one list, labeled with Conventional Comments (issue / question / suggestion / nitpick) and grouped Blocking / Non-blocking across all reviewers; a code-vs-spec disagreement is a question with both fixes, so the user picks which side is wrong |
 
 `review-changes` adds a disprove step on top of that shared bet. A finding
 that survives one reviewer's own write-up and one that survives a second
@@ -242,8 +245,8 @@ The lightest of the three: one agent, one pass, no sub-agents, no
 verification step. It's a single read-trace-report loop, not a pipeline. The
 hunt list is close in spirit to `review-changes`'s three reviewers
 (bug/risk/scale/missing test/speed/lean, read callers and tests, not just
-the diff), the report shape matches (Must fix/Should fix/Nice to have,
-numbered across groups, "fix 2 and 5"), and both skills treat a
+the diff), the report shape is close (severity groups there, Blocking/Non-blocking
+here, both numbered across groups, "fix 2 and 5"), and both skills treat a
 `shortcut:`/`ponytail:` comment that names its own limit as a decision, not
 a finding. Three skills converging on the same report shape independently
 is itself a signal worth noting.
