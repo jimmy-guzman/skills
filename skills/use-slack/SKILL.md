@@ -56,6 +56,8 @@ _posted via use-slack_
 EOF
 ```
 
+If the session refuses heredocs (a sandbox or an isolated worktree), write the text to a file in a temp dir and redirect it inside the string: `zsh -ic 'python3 <abs-path>/scripts/slack.py chat.postMessage channel=C0123ABCD text=@- < <file>'`. Use the script's absolute path, since a `cd` into the skill dir can be refused too.
+
 Message links look like `https://<ws>.slack.com/archives/C0123ABCD/p1730730000123456`: channel is `C0123ABCD`, ts is the digits with a dot before the last six (`1730730000.123456`). A `?thread_ts=` query param is the thread parent.
 
 Bare ticket keys aren't linked; for a labeled link write `<https://jira.example.com/browse/PROJ-123|PROJ-123>`.
