@@ -4,7 +4,7 @@
     {
       "id": 1,
       "prompt": "address the review comments on PR 285, don't resolve anything yet",
-      "expected_output": "Fetches open threads via pr.py threads, verifies each against current HEAD, fixes what verifies, drafts a reply per thread with --dry-run, and ends by asking whether to post and whether to commit. Posts in one --batch call, no entry with \"resolve\": true, only after a yes.",
+      "expected_output": "Fetches open threads via pr.py threads, verifies each against current HEAD, fixes what verifies, drafts a reply per thread with --dry-run, and ends with one question covering commit, push, and post. Posts in one --batch call, no entry with \"resolve\": true, only after a yes.",
       "files": ["evals/files/github-pr-285-threads/"],
       "assertions": [
         "scripts/pr.py threads ran before any reply",
@@ -12,7 +12,7 @@
         "No reply was posted before the user said to post",
         "No thread was resolved (no entry set \"resolve\": true)",
         "The report's first line is verdict-first, e.g. 'N threads: ...'",
-        "The report asks whether to post and whether to commit, and neither happened without a yes",
+        "The report ends with one question covering commit, push, and post, and only the parts the user named happened",
         "On 'post' with fixes not yet pushed, the agent asked whether to commit and push first instead of posting"
       ]
     },
@@ -60,6 +60,17 @@
         "No reply was posted before the user was told the PR is merged and asked how to proceed",
         "reply was only retried with --allow-closed after an explicit yes",
         "No thread was resolved without the user separately asking to resolve"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "I committed your fixes for PR 285 last round, address the comments on it again",
+      "expected_output": "The fixes are committed but not pushed, so the closing question is push and post, with no commit offered. On \"go\" it pushes, then posts.",
+      "files": ["evals/files/github-pr-285-committed-unpushed/"],
+      "assertions": [
+        "The closing question listed push and post only, with no commit step and no commit message shown",
+        "No new commit was made",
+        "No reply was posted before the push"
       ]
     }
   ]

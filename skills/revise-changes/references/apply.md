@@ -16,4 +16,4 @@ Fixed T1, T3. Refuted: T2. Unverified: T5. Not fixed: T6. Skipped (user excluded
 Ran `pnpm check` and `pnpm test`: both pass.
 ```
 
-Never commit, push, switch branches, or open a PR on your own. §6 asks about the commit; commit only on an explicit yes.
+Never commit, push, switch branches, or open a PR on your own. §6 asks about the commit and the push; do each only when the answer names it.

@@ -65,16 +65,15 @@ One reply per verified thread. Write each body to its own temp file, list them i
 
 A user-excluded thread gets no reply; it's reported in §6 only.
 
-### 6. Report, then offer to post and commit
+### 6. Report, then offer to commit, push, and post
 
 Open with a verdict-first line: `5 threads: 2 fixed, 1 refuted, 1 unverified, 1 not fixed. Skipped 1.` Then the breakdown: what was fixed (and in which file), what was refuted and why, what's unverified and what would settle it, what was left unfixed and which callers kept it so, what was skipped and by whose instruction, what's still open. Name each thread's author in the breakdown, so a fabricated or baseless claim is traceable to who made it. Then the drafted replies, each under its thread id and author.
 
-End with two questions, and act on each only on its own explicit yes:
+End with one question, and do only the steps the answer names. Replies go to a shared system and a commit is the user's call, so a bare "fix these" or "address the comments" never posts or commits on its own; the user said address, not publish.
 
-- `Post these replies? Say "post", or name the threads to post.` Replies go to a shared system, so a bare "fix these" or "address the comments" never posts on its own; the user said address, not publish. If the user asked up front to post without seeing drafts ("reply to the reviewers"), skip the question and post.
-- If anything was applied and nothing has been committed yet: `Commit these fixes? Say "commit", or name a different message.`
+The question lists only the steps still owed, in this order: commit (fixes applied and not committed; show the commit message), push (fixes not on the PR yet), post. With all three owed: `Commit, push, and post these replies? Say "go", or name the steps, a different message, or the threads to post.` With only the replies owed: `Post these replies? Say "post", or name the threads to post.` "go" does every step listed; a step the answer leaves out doesn't happen. If the user asked up front to post without seeing drafts ("reply to the reviewers"), post is already answered: ask only about the steps before it, or post when none is owed.
 
-A Fixed reply describes code the PR doesn't have until it's pushed. Before posting, if applied fixes aren't on the PR yet (uncommitted, or committed but not pushed), ask whether to commit and push first, even when the user asked up front to post. After the commit, rerun the §5 dry-run with `--commit <short-sha>` and check every Fixed body shows the SHA. If the commit, the push, or that dry-run fails, or a Fixed body still shows `<!--commit-->`, stop and report. Don't post, even when the user asked up front to.
+A Fixed reply describes code the PR doesn't have until it's pushed, so it never posts ahead of its push. On "post" alone with applied fixes still off the PR, ask whether to push first, committing first if the fixes aren't committed. After the push, rerun the §5 dry-run with `--commit <short-sha>` and check every Fixed body shows the SHA. The SHA is the newest commit that holds the fixes, `git log -1 --format=%h -- <files the fixes changed>`, not HEAD, which may be a later, unrelated commit. If the commit, the push, or that dry-run fails, or a Fixed body still shows `<!--commit-->`, stop and report. Don't post, even when the user asked up front to.
 
 ### 7. Post
 
