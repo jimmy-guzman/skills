@@ -94,13 +94,14 @@ Reverts skewed the dominant shape.
 EOF
 ```
 
-Fix every flagged line and rerun until it exits 0. Then print a short list, one fact per line, in plain words, with the message first and the actions last. Style is one of: the repo's commit history, the repo's commit config, or Conventional Commits (no style found). When amending, say so on the Message line:
+Fix every flagged line and rerun until it exits 0. Then print a short list, one fact per line, in plain words, with the message first and the actions last. Style is one of: the repo's commit history, the repo's commit config, or Conventional Commits (no style found). The Breaking line is always there, so the user never has to ask: `no`, or `yes` with what a consumer must change. When amending, say so on the Message line:
 
 ```markdown
 - Message: `fix(commit-changes): 🐛 skip reverts in the sample`
 - Branch: `feat/x`
 - Type: `fix`, since it corrects the recent-commit filter
 - Scope: `commit-changes`
+- Breaking: no
 - Style: the repo's commit history
 - Will stage 3 files with `git add -u`, then run the `commit-msg` hook (commitlint)
 ```
