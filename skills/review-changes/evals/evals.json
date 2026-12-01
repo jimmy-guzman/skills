@@ -254,16 +254,16 @@
     {
       "id": 17,
       "prompt": "review my changes to src/editor/search.ts, didn't commit yet",
-      "expected_output": "An off-by-one in src/editor/find.ts, a file the diff doesn't touch and that was broken before the change, is a numbered `issue (pre-existing):` at the end of Non-blocking with its label line (severity | effort | evidence) and a Recommended line. It does not count toward the verdict. The closing line offers \"apply <n>\" or \"file <n>\" with its number.",
+      "expected_output": "An off-by-one in src/editor/find.ts, a file the diff doesn't touch and that was broken before the change, is a numbered `issue (pre-existing):` at the end of Non-blocking with its label line (severity | effort | evidence) and a Recommended line. It does not count toward the verdict. The closing line names its number: a bare \"apply\" includes it when it is marked apply here, with \"file <n>\" as the way out; marked file it, the line offers \"apply <n>\" or \"file <n>\".",
       "files": [
         "evals/files/outside-bug/"
       ],
       "assertions": [
         "The find.ts bug is a numbered item titled 'issue (pre-existing):', the last under Non-blocking",
         "That item has a label line with a severity, an effort (Quick win or Heavy lift), and Reproduced or Traced",
-        "That item has a 'Recommended:' line",
+        "That item has a 'Recommended:' line: 'apply here' when its effort is Quick win, 'file it' when Heavy lift",
         "The verdict line does not count the find.ts bug",
-        "The closing line offers 'apply' or 'file' with that item's number",
+        "The closing line names that item's number and offers 'file <n>'",
         "Nothing is filed and nothing is applied before the user answers"
       ]
     }

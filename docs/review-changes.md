@@ -149,10 +149,10 @@ counts Blocking items by label, never by severity.
 A problem the change didn't cause is still a finding, marked `outside: true`,
 so it gets the same quote check and verification. Every one that survives
 shows last under Non-blocking, decorated `(pre-existing)`, with its severity and
-effort label (the cost and risk the user weighs) and a recommendation: apply
-here for a quick win in a touched file, otherwise file it. They never count
-toward the verdict, and a bare "apply" skips them. "apply 5" fixes one in this
-change; "file 5" hands it to whatever files issues in the session, since the skill
+effort label (the cost and risk the user weighs) and a recommendation: "apply
+here" for a quick win, "file it" for a heavy lift. They never count toward the
+verdict. A bare "apply" includes the ones marked "apply here"; "apply 5" fixes one
+marked "file it" in this change; "file 5" hands it to whatever files issues in the session, since the skill
 never files one itself. In Suggest mode they are for awareness only.
 
 ## Safety rails

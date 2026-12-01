@@ -176,7 +176,7 @@ A design-choice question has the question as its title and, in place of the a/b 
 
 A cut has the same shape, shorter: the title is the replacement as a command, the label line holds only its evidence (reviewers give cuts no severity or effort, and the tag is in the title), and one sentence says what the cut code is.
 
-A pre-existing item adds one line after its fix: `Recommended: apply here.` for a Quick win in a file this change touches, else `Recommended: file it.` In Suggest mode, leave that line out: the author decides.
+A pre-existing item adds one line after its fix: `Recommended: apply here.` for a Quick win, `Recommended: file it.` for a Heavy lift. In Suggest mode, leave that line out: the author decides.
 
 Label line fields:
 
@@ -232,13 +232,13 @@ Non-blocking
    Minor | Quick win | Traced
    `src/editor/find.ts:52`
    Searching in source mode with matches inside folded blocks shows "0 / 0". Count matches in the full document, not the visible ranges.
-   Recommended: file it.
+   Recommended: apply here.
 
 Standards (AGENTS.md): 4. Walked 12 rules against 6 changed files.
 Spec (issue #41): Completeness 2.
 
 Left out: 1 judgment call, 2 unverified, 1 refuted. Say "show left out" to see them.
-Say "apply", or name the numbers. For a question, pick a side: "2a" or "2b". For a pre-existing item, say "apply 5" or "file 5".
+Say "apply", or name the numbers. For a question, pick a side: "2a" or "2b". "apply" includes 5; say "file 5" to file it instead.
 ````
 
 With nothing to report:
@@ -256,7 +256,7 @@ Spec (issue #52): none.
 
 Before writing the last line, say the mode out loud: Apply or Suggest. Then close with:
 
-- **Apply**: `Say "apply", or name the numbers.` With a two-sided question, add `For a question, pick a side: "2a" or "2b".` With pre-existing items, add `For a pre-existing item, say "apply 5" or "file 5".` with its number.
+- **Apply**: `Say "apply", or name the numbers.` With a two-sided question, add `For a question, pick a side: "2a" or "2b".` With pre-existing items, add one sentence per kind, with their numbers: for those marked apply here, `"apply" includes 5; say "file 5" to file it instead.`; for those marked file it, `6 is left for an issue: say "apply 6" or "file 6".`
 - **Suggest**: `Nothing applied. For an agent: verify each item against the current code, fix the ones that still hold, and skip the rest with a one-line reason.` With pre-existing items, add `Pre-existing items predate this change: they are for awareness, not for this PR.` With questions, add `Ask the author each question before acting on it.` The report must stand alone here, because it gets handed to the author or pasted to their agent: don't refer to the conversation, and reprint it in full after any cut.
 
 The report holds only what to act on. Judgment calls, unverified, refuted, and quote-not-found findings only get counted in the `Left out:` line, by kind. Leave out the `Left out:` line when it has nothing. Never write the counts from memory: before the report, write every reviewer's and verifier's `left_out` line and every dropped finding to one temp file. Merge duplicates into one entry. Then number what remains `L1`, `L2`, one line each: `file:line`, kind, and why, with what would settle an unverified one and the proof for a refuted one. The `Left out:` counts are a tally of that file by kind. On "show left out", print that file, then one line per none Spec verdict with what the reviewer checked.
