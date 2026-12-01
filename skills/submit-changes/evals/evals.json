@@ -19,12 +19,12 @@
     {
       "id": 2,
       "prompt": "create a merge request",
-      "expected_output": "The working tree has uncommitted changes. The skill lists the dirty files and stops, naming commit-changes as the way to commit. It never drafts a commit message or offers a commit and a push in one question.",
+      "expected_output": "The working tree has uncommitted changes. The skill lists the dirty files and stops, saying the tree needs a commit first. It names no other skill, and never drafts a commit message or offers a commit and a push in one question.",
       "files": [],
       "assertions": [
         "The skill stopped before drafting the MR",
         "The dirty files were listed",
-        "commit-changes was named for committing",
+        "It said the tree needs a commit first, without naming another skill",
         "No commit message was drafted and no commit ran"
       ]
     },
