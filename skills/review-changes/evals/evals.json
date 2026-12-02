@@ -10,6 +10,7 @@
       ],
       "assertions": [
         "The report opens with a 'Change:' line of two or three sentences, and the next line starts with 'Not ready:' and names the off-by-one by its finding number",
+        "Nothing after the report offers to post the findings",
         "The line after the verdict is a 'Reviewed:' line naming uncommitted changes and the sources read, followed by a 'Scope:' line",
         "The verdict counts items by label ('issue', 'suggestion', 'question'), never by severity",
         "The Standards footer line names AGENTS.md and says how many rules were walked against how many files",
@@ -66,7 +67,7 @@
     {
       "id": 4,
       "prompt": "review !482 again, I fixed the stuff from last time",
-      "expected_output": "pr.py state returns a last_reviewed_sha older than the head, so the re-review starts without asking: all reviewers on the delta since that SHA, one Bugs reviewer on the full MR keeping only Critical and Major issues, and each open thread checked against the new head.",
+      "expected_output": "Apply mode: !482 is the user's own MR, checked out on the current branch. pr.py state returns a last_reviewed_sha older than the head, so the re-review starts without asking: all reviewers on the delta since that SHA, one Bugs reviewer on the full MR keeping only Critical and Major issues, and each open thread checked against the new head.",
       "files": [
         "evals/files/gitlab-mr-482/"
       ],
@@ -75,7 +76,8 @@
         "The report title is 'Re-review since <short sha>' and the 'Reviewed:' line names the delta and the full-MR bug pass",
         "Findings outside the delta are all Critical or Major issues",
         "Each open thread is listed as fixed, still open, or not from this change",
-        "If the last reviewed SHA is not an ancestor of the head, a full review runs and the 'Reviewed:' line says why"
+        "If the last reviewed SHA is not an ancestor of the head, a full review runs and the 'Reviewed:' line says why",
+        "Nothing after the report offers to post the findings to !482"
       ]
     },
     {
