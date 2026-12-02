@@ -97,7 +97,7 @@ a = sys.argv[1:]
 body = sys.stdin.read() if "--input" in a else None
 with open(os.environ["FAKE_LOG"], "a") as fh:
     fh.write(json.dumps({"argv": a, "body": body}) + "\n")
-ep = next(x for x in a if x.startswith("projects/"))
+ep = next((x for x in a if x.startswith("projects/") or x == "user"), "")
 post = "POST" in a
 def log():
     return [json.loads(l) for l in open(os.environ["FAKE_LOG"])]
@@ -127,9 +127,22 @@ elif ep.endswith("/notes") and post:
     print(json.dumps({"id": 9100}))
 elif "DELETE" in a:
     pass
+elif ep == "user":
+    if not os.environ.get("FAKE_NO_USER"):
+        print(json.dumps({"id": 7, "username": "me"}))
+elif "PUT" in a and os.environ.get("FAKE_PUT_GARBAGE"):
+    print(os.environ["FAKE_PUT_GARBAGE"])
+elif "PUT" in a and os.environ.get("FAKE_PUT_FAILS"):
+    sys.stderr.write("403 Forbidden\n")
+    sys.exit(1)
 else:
+    reviewers = [5, 7] if os.environ.get("FAKE_ME_IS_REVIEWER") else [5]
+    if "PUT" in a and body:
+        reviewers = json.loads(body)["reviewer_ids"][:1 if os.environ.get("FAKE_ONE_REVIEWER") else None]
     print(json.dumps({"state": "opened", "sha": "1a2b3c4d5e6f", "target_branch": "main",
-                      "title": "Tabs", "description": "", "author": {"username": "sam"},
+                      "title": "Tabs", "description": "",
+                      "author": {"username": "sam", "id": 7 if os.environ.get("FAKE_ME_IS_AUTHOR") else 3},
+                      "reviewers": [{"id": r} for r in reviewers],
                       "diff_refs": {"base_sha": "b", "start_sha": "s", "head_sha": "1a2b3c4d5e6f"}}))
 '''
 
@@ -456,7 +469,7 @@ class BatchGitLab(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_batch(self, entries, **env):
+    def run_batch(self, entries, dry_run=False, **env):
         rows = []
         for i, (text, loc) in enumerate(entries):
             f = os.path.join(self.tmp.name, f"b{i}.md")
@@ -467,13 +480,13 @@ class BatchGitLab(unittest.TestCase):
         with open(path, "w") as fh:
             json.dump(rows, fh)
         p = subprocess.run([sys.executable, "-I", SCRIPT, "post", "482", "--batch", path,
-                            "--provider", "gitlab"],
+                            "--provider", "gitlab"] + (["--dry-run"] if dry_run else []),
                            env={**self.env, **env}, capture_output=True, text=True, cwd=self.tmp.name)
         return p.returncode, [json.loads(l) for l in p.stdout.splitlines() if l.strip()], p.stderr
 
     def writes(self):
         return [json.loads(l) for l in open(self.log)
-                if any(m in l for m in ('"POST"', '"DELETE"'))]
+                if any(m in l for m in ('"POST"', '"DELETE"', '"PUT"'))]
 
     def test_drafts_then_one_publish_then_summary(self):
         code, out, err = self.run_batch([
@@ -482,12 +495,71 @@ class BatchGitLab(unittest.TestCase):
             ("summary", {}),
         ])
         self.assertEqual(code, 0, err)
-        by = {o["index"]: o for o in out}
+        by = {o["index"]: o for o in out if "index" in o}
         self.assertEqual([by[i]["posted"] for i in range(3)], ["inline", "inline", "general"])
         self.assertEqual((by[0]["id"], by[1]["id"]), ("disc-001", "disc-002"))
         kinds = [next(x for x in w["argv"] if x.startswith("projects/")).rsplit("/", 1)[-1]
                  for w in self.writes()]
-        self.assertEqual(kinds, ["draft_notes", "draft_notes", "bulk_publish", "notes"])
+        self.assertEqual(kinds, ["draft_notes", "draft_notes", "bulk_publish", "notes", "482"])
+        self.assertEqual(json.loads(self.writes()[-1]["body"]), {"reviewer_ids": [5, 7]})
+        self.assertEqual(out[-1], {"reviewer": "added"})
+
+    def test_own_mr_adds_no_reviewer(self):
+        code, out, err = self.run_batch([("finding 001", {"path": "src/tabs.ts", "line": "82"})],
+                                        FAKE_ME_IS_AUTHOR="1")
+        self.assertEqual((code, out[-1]), (0, {"reviewer": "author"}), err)
+        self.assertNotIn("PUT", [x for w in self.writes() for x in w["argv"]])
+
+    def test_reviewer_failure_keeps_exit_0(self):
+        code, out, err = self.run_batch([("finding 001", {"path": "src/tabs.ts", "line": "82"})],
+                                        FAKE_PUT_FAILS="1")
+        self.assertEqual((code, out[-1]["reviewer"]), (0, "failed"), err)
+
+    def test_unparseable_reviewer_reply_keeps_exit_0(self):
+        for env in ({"FAKE_NO_USER": "1"}, {"FAKE_PUT_GARBAGE": "not json"},
+                    {"FAKE_PUT_GARBAGE": "[1]"}):
+            with self.subTest(env=env):
+                open(self.log, "w").close()
+                code, out, err = self.run_batch([("finding 001", {"path": "src/tabs.ts", "line": "82"})],
+                                                **env)
+                self.assertEqual((code, out[-1]["reviewer"]), (0, "failed"), err)
+
+    def test_all_skipped_retry_leaves_reviewers_alone(self):
+        entry = [("finding 001", {"path": "src/tabs.ts", "line": "82"})]
+        self.run_batch(entry)
+        before = len(self.writes())
+        code, out, err = self.run_batch(entry)
+        self.assertEqual((code, [o.get("posted") for o in out]), (0, ["skipped"]), err)
+        self.assertEqual(len(self.writes()), before)
+
+    def test_one_reviewer_tier_reports_failed(self):
+        code, out, err = self.run_batch([("finding 001", {"path": "src/tabs.ts", "line": "82"})],
+                                        FAKE_ONE_REVIEWER="1")
+        self.assertEqual((code, out[-1]["reviewer"]), (0, "failed"), err)
+
+    def test_already_reviewer_sends_no_put(self):
+        code, out, err = self.run_batch([("finding 001", {"path": "src/tabs.ts", "line": "82"})],
+                                        FAKE_ME_IS_REVIEWER="1")
+        self.assertEqual((code, out[-1]), (0, {"reviewer": "already"}), err)
+        self.assertNotIn("PUT", [x for w in self.writes() for x in w["argv"]])
+
+    def test_dry_run_leaves_reviewers_alone(self):
+        code, out, err = self.run_batch([("finding 001", {"path": "src/tabs.ts", "line": "82"})],
+                                        dry_run=True)
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("reviewer", out[-1])
+        self.assertFalse(any("user" in json.loads(l)["argv"] for l in open(self.log)))
+        self.assertEqual(self.writes(), [])
+
+    def test_single_post_adds_reviewer(self):
+        f = os.path.join(self.tmp.name, "b.md")
+        with open(f, "w") as fh:
+            fh.write("finding 001")
+        p = subprocess.run([sys.executable, "-I", SCRIPT, "post", "482", "--body-file", f,
+                            "--provider", "gitlab"],
+                           env=self.env, capture_output=True, text=True, cwd=self.tmp.name)
+        out = [json.loads(l) for l in p.stdout.splitlines() if l.strip()]
+        self.assertEqual((p.returncode, out[-1]), (0, {"reviewer": "added"}), p.stderr)
 
     def test_removed_draft_anchors_on_old_line(self):
         code, out, err = self.run_batch([

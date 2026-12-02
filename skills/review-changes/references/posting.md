@@ -66,6 +66,7 @@ On GitLab, exit 7 means the user already has unpublished draft notes on the MR, 
 - A finding about a new test, with no line yet, anchors on the nearest sibling test and names it in the body ("sibling of `test_x`").
 - A finding with no file (for example "the description is empty") leaves out `--path` and `--line` and becomes one general comment.
 - A line outside the diff can't take an inline comment. The script posts a general comment instead, outside the review, and says why in `reason`. The body already names the `file:line`, so nothing is lost.
+- On GitLab, after anything posts, the script adds the user to the MR's reviewers (comments alone don't put them there), keeping the existing ones, and prints one more line with no `index`: `{"reviewer": "added"}`, `"already"`, `"author"` (their own MR, left alone), or `"failed"` with a `reason`. On `failed` the comments still landed; say so in the report line and don't add the reviewer another way. GitHub prints no such line: an inline comment lists the user as a reviewer.
 - A retry is safe: an identical comment at the same spot comes back as `"posted": "skipped"`.
 - `--dry-run` prints what would be posted without posting it. Use it when the user wants to see the comments first.
 - `pr.py post` starts every post, finding or summary, with `<!-- review-changes: <head_sha> -->`; don't write it in the body. The next preflight reads it to spot "already reviewed at this SHA", so a run that posts findings without a summary still counts.
@@ -86,6 +87,8 @@ Then report what landed in one block:
 ```text
 Posted 4 to #285: 3 inline, 1 general (src/find.ts:52 is outside the diff), plus the summary.
 ```
+
+On GitLab, append the reviewer result when it isn't `already` or `author`: `Posted 3 to !482: 3 inline, plus the summary. Added you as a reviewer.`
 
 When the user declined the summary:
 

@@ -195,8 +195,10 @@ findings land the way a human review does: one request, one notification. On
 GitHub that's one review whose body is the optional summary. On GitLab the
 findings post as draft notes and publish together, and the summary follows
 as a general comment; if the user already has unpublished drafts on the MR,
-the script refuses rather than publish those too. A finding outside the diff
-becomes a general comment, and pre-existing items post together as one general
+the script refuses rather than publish those too. Once anything posts on
+GitLab, the script adds the user to the MR's reviewers, since comments alone
+don't, unless it's their own MR. A finding outside the diff becomes a general
+comment, and pre-existing items post together as one general
 "for awareness" comment unless the user declines it. Every comment carries a
 `<!-- review-changes: <head_sha> -->` marker. The next run's preflight reads the
 newest marker, with or without a summary: at the current head it asks before

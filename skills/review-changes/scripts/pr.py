@@ -46,6 +46,8 @@ other than the MR's current one.
 
 post prints one JSON object:
   posted (inline|general|skipped), reason, id
+On GitLab, once anything posts, one more line follows with no index:
+  {"reviewer": "added"|"already"|"author"|"failed", "reason"?}
 
 --batch posts a whole review in one call, so no shell loop is needed. FILE is
 a JSON list of {"body_file": F, "path": P, "line": "N[-M]"} objects, plus
@@ -341,6 +343,9 @@ class GitHub:
 
     SUMMARY = "review"
 
+    def add_reviewer(self):
+        return None  # GitHub lists whoever leaves a review; a general comment alone isn't worth a request
+
     def existing(self):
         seen = set()
         for c in self.pages(f"repos/{{owner}}/{{repo}}/pulls/{self.number}/comments"):
@@ -500,6 +505,20 @@ class GitLab:
         return seen
 
     SUMMARY = "general"
+
+    def add_reviewer(self):
+        """Add the poster to the MR's reviewers, keeping the rest. Comments alone don't."""
+        me = self.api("user")["id"]
+        mr = self.mr_object()
+        if (mr.get("author") or {}).get("id") == me:
+            return "author"
+        ids = [r["id"] for r in mr.get("reviewers") or []]
+        if me in ids:
+            return "already"
+        mr = self.api("-X", "PUT", self.mr, body={"reviewer_ids": ids + [me]}) or {}
+        if me not in [r["id"] for r in mr.get("reviewers") or []]:
+            raise Fail(5, "GitLab didn't keep you as a reviewer (this tier may allow only one)")
+        return "added"
 
     @staticmethod
     def position(ctx, path, end, old):
@@ -725,9 +744,19 @@ def cmd_post(args):
     seen = {}
     plans = [plan(c, seen, e, f"{MARKER.format(head)}\n{norm(b)}") for e, b in zip(entries, bodies)]
     if args.batch:
-        post_batch(c, ctx, entries, plans, args.dry_run)
+        wrote = post_batch(c, ctx, entries, plans, args.dry_run)
     else:
-        print(json.dumps(post_one(c, ctx, plans[0], args.dry_run), indent=1 if args.dry_run else None))
+        out = post_one(c, ctx, plans[0], args.dry_run)
+        wrote = out["posted"] in ("inline", "general")
+        print(json.dumps(out, indent=1 if args.dry_run else None))
+    if wrote:
+        try:
+            added = c.add_reviewer()
+        except (Fail, AttributeError, KeyError, TypeError, ValueError) as e:  # the comments landed; don't fail the run over the sidebar
+            print(json.dumps({"reviewer": "failed", "reason": str(e)}))
+        else:
+            if added:
+                print(json.dumps({"reviewer": added}))
 
 
 def plan(c, seen, e, body):
@@ -801,7 +830,7 @@ def post_batch(c, ctx, entries, plans, dry_run):
             emit(in_review, dry(plans[in_review], "review"))
         for i in general:
             emit(i, dry(plans[i], "general"))
-        return
+        return False
 
     wrote = False
     if inline:
@@ -818,6 +847,7 @@ def post_batch(c, ctx, entries, plans, dry_run):
         emit(i, {"posted": "general", "reason": plans[i]["reason"],
                  "id": c.post_general(ctx, plans[i]["body"])})
         wrote = True
+    return wrote
 
 
 def cmd_followup(args):
