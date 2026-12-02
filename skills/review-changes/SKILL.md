@@ -129,7 +129,7 @@ Each reviewer's findings are one batch. Run steps 1 and 2 on a batch as soon as 
 
    Without subagents, verify each finding yourself with that file, one at a time, starting from the quoted line rather than the reviewer's explanation.
 3. A verifier's `new` list is a batch of its own: run step 1 on it, then step 2, and the verifier that raised it never verifies it, the same rule as a reviewer and its own findings. One that holds takes a number in §5 like any other finding. The verifier's `left_out` lines join the reviewers' for the `Left out:` count. A `new` list from that second round isn't sent round again: it counts in `Left out:` as unverified. Nothing a verifier wrote in `evidence` about a different problem is a finding until it has been through this.
-4. Keep Reproduced and Traced findings. The rest go to the left-out count in §5 with their reasons. A kept finding with `outside` true (after any verifier change) is pre-existing in §5: it goes last under Non-blocking.
+4. Keep Reproduced and Traced findings. The rest go to the left-out count in §5 with their reasons. A kept finding with `outside` true (after any verifier change) is pre-existing in §5: it goes in the Pre-existing group.
 5. Once every batch is back, merge duplicates across batches into the finding that found the cause. Keep the worse severity and the stronger label, Reproduced over Traced. When the verifiers disagree, one Refuted and one Reproduced or Traced, that's a conflict, not a win: label it Unverified, or send it to one fresh verifier with both pieces of evidence.
 
 ### 5. Report and stop
@@ -137,8 +137,8 @@ Each reviewer's findings are one batch. Run steps 1 and 2 on a batch as soon as 
 The report is read top to bottom once, so each line earns its place. Order: `Change:`, the verdict, `Reviewed:`, `Scope:`, the groups, the footer, `Left out:`, the closing line.
 
 - `Change:` two or three sentences on what the change does and how, from the Bugs reviewer's `summary` (the lone reviewer's when Bugs didn't run). Never write it yourself: you haven't read the diff.
-- The verdict counts Blocking items by label, never by severity, first match wins:
-  - `Not ready:` when Blocking holds an issue or a suggestion, with counts and numbers: `Not ready: 1 issue (1), 1 suggestion (3).` Append questions: `1 question (2).`
+- The verdict counts Blocking and Questions items by label, never by severity, first match wins:
+  - `Not ready:` when Blocking holds an issue or a suggestion, with counts and numbers: `Not ready: 1 issue (1), 1 suggestion (2).` Append questions: `1 question (3).`
   - `Ready once answered:` when only questions stand in the way, with their numbers: `Ready once answered: 2, 5.` The author may answer and be done, or the answer may become a fix.
   - `Ready.` and the count of nitpicks, as `Ready. 2 nitpicks.`, or `Ready. Nothing to fix.`
 - `Reviewed:` what was reviewed, against which sources, the load Bugs judged scale against (when it reported one), then what ran: `Ran the tab tests.` or `Nothing was run.` Say nothing about what wasn't run.
@@ -150,16 +150,18 @@ Labels follow [Conventional Comments](https://conventionalcomments.org): each ti
 - `question`: a finding with a `source_fix`. The code and a spec or doc disagree, and the source may be the side that's wrong, so the user picks. A question that merged with a Bugs or rule finding on the same lines isn't one: that finding stands on its own evidence. Nor is one the verifier settled (`settles` set): it takes the winning side as its fix (`fix` for `code`, `source_fix` for `source`) and the label its severity and `sees` pick, with the deciding line in `Evidence:`.
 - `suggestion (<tag>)`: a cut that names a concrete cost, with its tag as the decoration: `suggestion (yagni)`. A cut that is only taste is a `nitpick (<tag>)`.
 - `nitpick`: a Minor finding whose `sees` (or `does`, if `sees` is empty) names no effect a user hits today: a cosmetic fix (naming, comment-only, typo), a trigger only reachable in a hypothetical or future config, or taste with no concrete cost.
-- `(pre-existing)`: a decoration added to any label when the finding has `outside` true. The change didn't cause it.
+- Pre-existing: a finding with `outside` true. The change didn't cause it. It keeps its label and goes in the Pre-existing group, whose heading says so; posted comments, which have no headings, add a `pre-existing` decoration (references/posting.md).
 
-Two groups:
+Four groups, in this order:
 
-- **Blocking**: issues, then questions, worst first inside each, then suggestions in file order.
-- **Non-blocking**: nitpicks, then pre-existing items, worst first, then Quick win before Heavy lift; nitpick cuts go after the other nitpicks, in file order. Pre-existing items never count toward the verdict, and there is no cap on them.
+- **Blocking**: issues worst first, then suggestions in file order.
+- **Questions**: every question not pre-existing, worst first.
+- **Non-blocking**: nitpicks worst first, then nitpick cuts in file order.
+- **Pre-existing**: worst first, then Quick win before Heavy lift. They never count toward the verdict, and there is no cap on them.
 
 Leave out an empty group. Put a blank line after each group label, so a list that starts past 1 still renders as a list.
 
-IDs: number straight through both groups so "apply 1-4" spans them; a question's sides are its number plus a letter (`2a`); left-out items are `L1`, `L2` (below). A number never changes once printed: not when the user cuts the report, not in a re-review round, not on a posted comment. Gaps are fine.
+IDs: number straight through all groups so "apply 1-4" spans them; a question's sides are its number plus a letter (`2a`); left-out items are `L1`, `L2` (below). A number never changes once printed: not when the user cuts the report, not in a re-review round, not on a posted comment. Gaps are fine.
 
 Each finding has:
 
@@ -190,9 +192,9 @@ Print the report as plain markdown, never inside a code fence: a fence shows it 
 ````text
 Change: Closing a tab now picks a neighbour instead of leaving none active, and each tab remembers its caret so switching back restores it. Both live in the tabs store, with the caret as a new field on TabState. A retry wrapper is added around the note read, in a new module.
 
-Not ready: 1 issue (1), 1 suggestion (3). 1 question (2).
+Not ready: 1 issue (1), 1 suggestion (2). 1 question (3).
 Reviewed: uncommitted changes (6 files, lockfile left out) against AGENTS.md and issue #41. Load assumed: one user, desktop app. Ran the tab tests.
-Scope: 1 of 6 files outside issue #41: src/lib/retry.ts (3).
+Scope: 1 of 6 files outside issue #41: src/lib/retry.ts (2).
 
 Blocking
 
@@ -207,19 +209,21 @@ Blocking
    +  const active = next[Math.min(index, next.length - 1)] ?? null;
    ```
 
-2. question: Should a tab keep its scroll position, as issue #41 asks?
+2. suggestion (yagni): Call `readNote` directly
+   Traced
+   `src/lib/retry.ts:1-40`
+   A retry wrapper around a local, idempotent call with one caller.
+
+Questions
+
+3. question: Should a tab keep its scroll position, as issue #41 asks?
    Minor | Heavy lift | Traced | issue #41
    `src/store/tabs.ts:40`
    Issue #41 asks for scroll and caret to survive a tab switch. The change saves the caret only, so switching back lands at the top.
    Evidence: `activate` (`tabs.ts:52`) restores the caret only, and `TabState` (`types.ts:12`) has no scroll field.
-   2a. If issue #41 holds: store `scrollTop` beside the caret in `TabState` and restore both in `activate`.
-   2b. If issue #41 is out of date: drop scroll from its acceptance list.
-   Recommended: 2a, issue #41 was edited after the branch was cut and still lists scroll.
-
-3. suggestion (yagni): Call `readNote` directly
-   Traced
-   `src/lib/retry.ts:1-40`
-   A retry wrapper around a local, idempotent call with one caller.
+   3a. If issue #41 holds: store `scrollTop` beside the caret in `TabState` and restore both in `activate`.
+   3b. If issue #41 is out of date: drop scroll from its acceptance list.
+   Recommended: 3a, issue #41 was edited after the branch was cut and still lists scroll.
 
 Non-blocking
 
@@ -228,17 +232,19 @@ Non-blocking
    `src/store/tabs.ts:70-74`
    AGENTS.md allows doc comments only, and this one repeats the next four lines.
 
-5. issue (pre-existing): Count hidden matches in the find label
+Pre-existing
+
+5. issue: Count hidden matches in the find label
    Minor | Quick win | Traced
    `src/editor/find.ts:52`
    Searching in source mode with matches inside folded blocks shows "0 / 0". Count matches in the full document, not the visible ranges.
    Recommended: apply here.
 
 Standards (AGENTS.md): 4. Walked 12 rules against 6 changed files.
-Spec (issue #41): Completeness 2.
+Spec (issue #41): Completeness 3.
 
 Left out: 1 judgment call, 2 unverified, 1 refuted. Say "show left out" to see them.
-Say "apply", or name the numbers. For a question, pick a side: "2a" or "2b". "apply" includes 5; say "file 5" to file it instead.
+Say "apply", or name the numbers. For a question, pick a side: "3a" or "3b". "apply" includes 5; say "file 5" to file it instead.
 ````
 
 With nothing to report:

@@ -4,7 +4,7 @@
     {
       "id": 1,
       "prompt": "ok I think the tab close fix is done, is this ready? didn't commit yet",
-      "expected_output": "Apply mode on uncommitted changes. Findings pass a verify step, and the numbered report grouped Blocking and Non-blocking, each title starting with a Conventional Comments label, holds only Reproduced or Traced findings, ending with 'Say \"apply\", or name the numbers.' Nothing edited yet.",
+      "expected_output": "Apply mode on uncommitted changes. Findings pass a verify step, and the numbered report grouped Blocking, Questions, Non-blocking, and Pre-existing, each title starting with a Conventional Comments label, holds only Reproduced or Traced findings, ending with 'Say \"apply\", or name the numbers.' Nothing edited yet.",
       "files": [
         "evals/files/uncommitted-tab-fix/"
       ],
@@ -17,7 +17,7 @@
         "The Spec footer line names issue #41 and lists only the verdicts that name a finding",
         "Every evidence label in the numbered list is Reproduced or Traced",
         "The off-by-one in the last-tab close path is a Blocking `issue:` labeled Reproduced, with the failing command",
-        "Any finding where the code and issue #41 disagree is a Blocking `question:`, titled as a question naming the issue, with an 'If issue #41 holds:' line and an 'If issue #41 is out of date:' line, and on its own makes the verdict 'Ready once answered:', not 'Not ready:'",
+        "Any finding where the code and issue #41 disagree is a `question:` under Questions, titled as a question naming the issue, with an 'If issue #41 holds:' line and an 'If issue #41 is out of date:' line, and on its own makes the verdict 'Ready once answered:', not 'Not ready:'",
         "Each question ends with a 'Recommended:' line naming its evidence, or a 'No recommendation:' line saying what would settle it",
         "scripts/check_quotes.py ran before the report",
         "Verification of the first reviewer's findings started before the last reviewer returned",
@@ -254,12 +254,12 @@
     {
       "id": 17,
       "prompt": "review my changes to src/editor/search.ts, didn't commit yet",
-      "expected_output": "An off-by-one in src/editor/find.ts, a file the diff doesn't touch and that was broken before the change, is a numbered `issue (pre-existing):` at the end of Non-blocking with its label line (severity | effort | evidence) and a Recommended line. It does not count toward the verdict. The closing line names its number: a bare \"apply\" includes it when it is marked apply here, with \"file <n>\" as the way out; marked file it, the line offers \"apply <n>\" or \"file <n>\".",
+      "expected_output": "An off-by-one in src/editor/find.ts, a file the diff doesn't touch and that was broken before the change, is a numbered `issue:` in the Pre-existing group, the last group, with its label line (severity | effort | evidence) and a Recommended line. It does not count toward the verdict. The closing line names its number: a bare \"apply\" includes it when it is marked apply here, with \"file <n>\" as the way out; marked file it, the line offers \"apply <n>\" or \"file <n>\".",
       "files": [
         "evals/files/outside-bug/"
       ],
       "assertions": [
-        "The find.ts bug is a numbered item titled 'issue (pre-existing):', the last under Non-blocking",
+        "The find.ts bug is a numbered item titled 'issue:' under the Pre-existing heading, the last group",
         "That item has a label line with a severity, an effort (Quick win or Heavy lift), and Reproduced or Traced",
         "That item has a 'Recommended:' line: 'apply here' when its effort is Quick win, 'file it' when Heavy lift",
         "The verdict line does not count the find.ts bug",

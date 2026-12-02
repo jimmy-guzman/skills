@@ -29,7 +29,7 @@ flowchart TD
     A["1. Pin the diff + build pack<br/>snapshot.py, pack.py; Bugs starts here"] --> B["2. Find sources<br/>standards & spec docs"]
     B --> C["3. Run reviewers<br/>Standards / Spec join Bugs"]
     C --> D["4. Verify findings<br/>warm or fresh verifier"]
-    D --> E["5. Report<br/>Blocking / Non-blocking, stop"]
+    D --> E["5. Report<br/>Blocking / Questions / Non-blocking / Pre-existing, stop"]
     E -->|"user: apply"| F["6. Apply + re-review<br/>same reviewers, diff of the fix"]
     E -->|"user: post"| G["7. Post to PR<br/>via pr.py only"]
 ```
@@ -141,14 +141,14 @@ The report leads with what a reader skims for, before any finding:
 - `Scope:` the Spec reviewer's verdict on which files sit outside the spec.
 
 Then the findings, labeled with [Conventional Comments](https://conventionalcomments.org)
-(`issue`, `question`, `suggestion`, `nitpick`), grouped Blocking and
-Non-blocking, and numbered straight through; a number never changes once
+(`issue`, `question`, `suggestion`, `nitpick`), grouped Blocking, Questions,
+Non-blocking, and Pre-existing, and numbered straight through; a number never changes once
 printed. Then a footer line per source, and a `Left out:` count. The verdict
-counts Blocking items by label, never by severity.
+counts Blocking and Questions items by label, never by severity.
 
 A problem the change didn't cause is still a finding, marked `outside: true`,
 so it gets the same quote check and verification. Every one that survives
-shows last under Non-blocking, decorated `(pre-existing)`, with its severity and
+shows in the last group, Pre-existing, with its severity and
 effort label (the cost and risk the user weighs) and a recommendation: "apply
 here" for a quick win, "file it" for a heavy lift. They never count toward the
 verdict. A bare "apply" includes the ones marked "apply here"; "apply 5" fixes one
@@ -234,7 +234,7 @@ other's context.
 | Shared read surface | Each sub-agent builds its own diff/context | One `pack.py` run shared by every reviewer and verifier |
 | Line-number trust | Not mechanically checked | `check_quotes.py` confirms every quote sits at its claimed file:line before it's shown |
 | PR posting | Not in scope | Posts via `pr.py`, with a head-SHA marker so a PR isn't reviewed twice |
-| Report shape | Findings kept separate per axis, no cross-axis ranking | Findings merged into one list, labeled with Conventional Comments (issue / question / suggestion / nitpick) and grouped Blocking / Non-blocking across all reviewers; a code-vs-spec disagreement is a question with both fixes, so the user picks which side is wrong |
+| Report shape | Findings kept separate per axis, no cross-axis ranking | Findings merged into one list, labeled with Conventional Comments (issue / question / suggestion / nitpick) and grouped Blocking / Questions / Non-blocking / Pre-existing across all reviewers; a code-vs-spec disagreement is a question with both fixes, so the user picks which side is wrong |
 
 `review-changes` adds a disprove step on top of that shared bet. A finding
 that survives one reviewer's own write-up and one that survives a second
@@ -247,7 +247,7 @@ The lightest of the three: one agent, one pass, no sub-agents, no
 verification step. It's a single read-trace-report loop, not a pipeline. The
 hunt list is close in spirit to `review-changes`'s three reviewers
 (bug/risk/scale/missing test/speed/lean, read callers and tests, not just
-the diff), the report shape is close (severity groups there, Blocking/Non-blocking
+the diff), the report shape is close (severity groups there, Blocking/Questions/Non-blocking/Pre-existing
 here, both numbered across groups, "fix 2 and 5"), and both skills treat a
 `shortcut:`/`ponytail:` comment that names its own limit as a decision, not
 a finding. Three skills converging on the same report shape independently
