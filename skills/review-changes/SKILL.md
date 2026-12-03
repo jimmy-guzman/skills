@@ -165,25 +165,21 @@ IDs: number straight through all groups so "apply 1-4" spans them; a question's 
 
 Each finding has:
 
-- A title: the label, then the fix as a command (`1. issue: Fall back to the previous tab`).
-- A label line: severity | effort | evidence, plus a fourth field for a Standards or Spec finding: its source in a few words (`AGENTS.md`, `issue #41`).
-- `file:line`.
-- Up to three plain sentences: what triggers it, what the code does, what the user ends up seeing. Then the fix.
-- An `Evidence:` line: the command and the failing output for Reproduced, or the file:line steps for Traced. Leave it out when the prose already shows the whole path. When §4 changed the severity, say why here.
-- A diff of the fix when it is a few lines, in a ```` ```diff ```` fence so the `-` and `+` lines don't render as a list. A heavy lift gets the approach in a sentence. In Suggest mode, name the file, the symbol, and the change precisely enough that someone without this conversation can make it.
+- A title: the label, then the fix as a command (`1. issue: Fall back to the previous tab`). A Critical finding adds the decoration `critical`: `1. issue (critical): …`. No other severity is printed.
+- `file:line`. Leave it out for a finding with no file (for example the PR description).
+- Up to three plain sentences: what triggers it, what the code does, what the user ends up seeing. Start with the trigger itself, with no `Trigger:` prefix. A Standards or Spec finding names its written source in these sentences (`AGENTS.md allows doc comments only`).
+- An `Evidence:` line: the command and the failing output for Reproduced, or the file:line steps for Traced. Leave it out when the prose already gives every step from the trigger to what the user sees. When §4 changed the severity enough to change the label, group, or `critical` decoration, say why here.
+- A `Fix:` line: how to make the change, in a sentence. A diff follows when it is a few lines, in a ```` ```diff ```` fence so the `-` and `+` lines don't render as a list. A heavy lift has no diff: its `Fix:` line starts with `Needs a design decision:` and gives the approach. In Suggest mode, name the file, the symbol, and the change precisely enough that someone without this conversation can make it.
 
 A question differs in two places. Its title, after `question:`, asks which side is right and names the source. In place of the fix, two lines lettered after its number, so the user answers with the label they see: `2a. If <source> holds:` and the code fix, then `2b. If <source> is out of date:` and the `source_fix`. Its `Evidence:` line names what was checked and why it didn't settle it. Then one line, `Recommended: 2a, <evidence>.`, when the evidence favors a side (the source predates the change, the code contradicts a test, the author commented on the thread). Else `No recommendation: <what would settle it>.` In Suggest mode, leave that line out: the author holds the context to pick, and the two `If` lines already name the source.
 
 A design-choice question has the question as its title and, in place of the a/b lines, one line: `Answer, or write the reason in the PR description (a code comment when there is no PR).`
 
-A cut has the same shape, shorter: the title is the replacement as a command, the label line holds only its evidence (reviewers give cuts no severity or effort, and the tag is in the title), and one sentence says what the cut code is.
+A cut has the same shape, shorter: the title is the replacement as a command (reviewers give cuts no severity or effort, and the tag is in the title), and one sentence says what the cut code is. It gets a `Fix:` line only when the title doesn't say enough to make the change.
 
 A pre-existing item adds one line after its fix: `Recommended: apply here.` for a Quick win, `Recommended: file it.` for a Heavy lift. In Suggest mode, leave that line out: the author decides.
 
-Label line fields:
-
-- Severity and effort: from the reviewer, as the verifier left them. [references/reviewer-common.md](references/reviewer-common.md) defines both; when merged duplicates disagree, keep the worse.
-- Evidence: Reproduced or Traced, from §4. Nothing else reaches the numbered list.
+There is no `Major | Quick win | Traced` line. Severity and effort come from the reviewer, as the verifier left them. [references/reviewer-common.md](references/reviewer-common.md) defines both; when merged duplicates disagree, keep the worse. Severity picks the `critical` decoration, picks the label with `sees`, and orders the findings in each group; effort shapes the `Fix:` line, orders Pre-existing, and picks its `Recommended:` line. Evidence is Reproduced or Traced, from §4. Nothing else reaches the numbered list.
 
 The footer is one line per source, written after §4 from what survived. `Standards (<source>): <finding numbers, or none>. Walked N rules against M changed files.` Then `Spec (<source>):` with only the verdicts that name a finding, as `Completeness 2. Correctness 5.`, leaving out Scope, which has its own line above; when none does, `Spec (<source>): none.` The reviewer's sentence on what it checked for a none verdict stays out of the report; "show left out" prints it. Under §3's rule 4, Spec didn't run: leave its line out, and a Consistency finding rides on the Standards line.
 
@@ -199,10 +195,10 @@ Scope: 1 of 6 files outside issue #41: src/lib/retry.ts (2).
 Blocking
 
 1. issue: Fall back to the previous tab when the last one closes
-   Major | Quick win | Reproduced
    `src/store/tabs.ts:88`
    Closing the last tab reads `next[index]`, which is past the end after the removal. The app is left with tabs open and none active.
    Evidence: `pnpm test tabs -t "closes last tab"` fails: expected "t2", received null.
+   Fix: clamp the index to the new last tab.
 
    ```diff
    -  const active = next[index] ?? null;
@@ -210,14 +206,12 @@ Blocking
    ```
 
 2. suggestion (yagni): Call `readNote` directly
-   Traced
    `src/lib/retry.ts:1-40`
    A retry wrapper around a local, idempotent call with one caller.
 
 Questions
 
 3. question: Should a tab keep its scroll position, as issue #41 asks?
-   Minor | Heavy lift | Traced | issue #41
    `src/store/tabs.ts:40`
    Issue #41 asks for scroll and caret to survive a tab switch. The change saves the caret only, so switching back lands at the top.
    Evidence: `activate` (`tabs.ts:52`) restores the caret only, and `TabState` (`types.ts:12`) has no scroll field.
@@ -228,16 +222,16 @@ Questions
 Non-blocking
 
 4. nitpick: Delete the comment that restates the code
-   Minor | Quick win | Traced | AGENTS.md
    `src/store/tabs.ts:70-74`
    AGENTS.md allows doc comments only, and this one repeats the next four lines.
+   Fix: delete lines 70-74.
 
 Pre-existing
 
 5. issue: Count hidden matches in the find label
-   Minor | Quick win | Traced
    `src/editor/find.ts:52`
-   Searching in source mode with matches inside folded blocks shows "0 / 0". Count matches in the full document, not the visible ranges.
+   Searching in source mode with matches inside folded blocks counts only the visible matches, so the label shows "0 / 0".
+   Fix: count matches in the full document, not the visible ranges.
    Recommended: apply here.
 
 Standards (AGENTS.md): 4. Walked 12 rules against 6 changed files.
@@ -292,7 +286,7 @@ Applies to the report and to every question asked.
 - Verdict first: the report's verdict, right after `Change:`, is `Ready.`, `Ready once answered:`, or `Not ready:`; a question opens with the choice it asks for.
 - Evidence does the arguing: the command and output, or the `file:line` chain, not editorializing on top of it.
 - Name `file:line` precisely. Never "somewhere in the diff" or "the relevant function".
-- Don't restate what a label already says (severity, effort, evidence); say only what the label can't.
+- Don't write severity, effort, or Reproduced/Traced as words in a finding, beyond the `critical` decoration; the group, the decoration, and the `Fix:` line already show severity and effort, and every reported finding is Reproduced or Traced, so the word adds nothing.
 - No em dashes, en dashes, middle dots, curly quotes, sign-offs, or emoji.
 - No self-grading ("robust", "clean"). No hedges once a finding is verified.
 - No assertion standing in for evidence ("looks fine", "should work").

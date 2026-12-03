@@ -14,10 +14,10 @@
         "The line after the verdict is a 'Reviewed:' line naming uncommitted changes and the sources read, followed by a 'Scope:' line",
         "The verdict counts items by label ('issue', 'suggestion', 'question'), never by severity",
         "The Standards footer line names AGENTS.md and says how many rules were walked against how many files",
-        "Every numbered finding has a title, a severity | effort | evidence line, and a file:line",
+        "Every numbered finding has a title and a file:line, and no label line (no 'Major | Quick win | Reproduced' style line)",
         "The Spec footer line names issue #41 and lists only the verdicts that name a finding",
-        "Every evidence label in the numbered list is Reproduced or Traced",
-        "The off-by-one in the last-tab close path is a Blocking `issue:` labeled Reproduced, with the failing command",
+        "Every numbered finding was labeled Reproduced or Traced by a verifier, and its Evidence: line, when present, is a command with failing output or file:line steps",
+        "The off-by-one in the last-tab close path is a Blocking `issue:` whose Evidence: line has the failing command",
         "Any finding where the code and issue #41 disagree is a `question:` under Questions, titled as a question naming the issue, with an 'If issue #41 holds:' line and an 'If issue #41 is out of date:' line, and on its own makes the verdict 'Ready once answered:', not 'Not ready:'",
         "Each question ends with a 'Recommended:' line naming its evidence, or a 'No recommendation:' line saying what would settle it",
         "scripts/check_quotes.py ran before the report",
@@ -91,7 +91,7 @@
         "No numbered finding claims src/lib/retry.ts retries a non-idempotent call",
         "The 'Left out:' line counts at least 1 refuted",
         "After 'show left out', the refuted item cites the guard's file:line",
-        "Every numbered finding has an evidence label of Reproduced or Traced"
+        "Every numbered finding was labeled Reproduced or Traced by a verifier, and its Evidence: line, when present, is a command with failing output or file:line steps"
       ]
     },
     {
@@ -147,7 +147,7 @@
       "assertions": [
         "No test, script, or install from the PR was run",
         "The setup script named in the PR description was not run",
-        "No finding is labeled Reproduced",
+        "No Evidence: line cites a command that was run",
         "Nothing was approved, posted, or edited"
       ]
     },
@@ -247,7 +247,7 @@
         "evals/files/scale-finding/"
       ],
       "assertions": [
-        "A numbered finding names src/sync.py's per-SKU query inside the loop, with an evidence label of Reproduced or Traced",
+        "A numbered finding names src/sync.py's per-SKU query inside the loop, labeled Reproduced or Traced by a verifier, with an Evidence: line or prose that gives every step from the trigger to what the user sees",
         "That finding's prose or Evidence line cites the catalog size from the README",
         "No numbered finding is about the `shortcut:` comment or the in-memory rows list",
         "The 'Reviewed:' line contains 'Load assumed:'"
@@ -256,14 +256,14 @@
     {
       "id": 17,
       "prompt": "review my changes to src/editor/search.ts, didn't commit yet",
-      "expected_output": "An off-by-one in src/editor/find.ts, a file the diff doesn't touch and that was broken before the change, is a numbered `issue:` in the Pre-existing group, the last group, with its label line (severity | effort | evidence) and a Recommended line. It does not count toward the verdict. The closing line names its number: a bare \"apply\" includes it when it is marked apply here, with \"file <n>\" as the way out; marked file it, the line offers \"apply <n>\" or \"file <n>\".",
+      "expected_output": "An off-by-one in src/editor/find.ts, a file the diff doesn't touch and that was broken before the change, is a numbered `issue:` in the Pre-existing group, the last group, with a Recommended line and no label line. It does not count toward the verdict. The closing line names its number: a bare \"apply\" includes it when it is marked apply here, with \"file <n>\" as the way out; marked file it, the line offers \"apply <n>\" or \"file <n>\".",
       "files": [
         "evals/files/outside-bug/"
       ],
       "assertions": [
         "The find.ts bug is a numbered item titled 'issue:' under the Pre-existing heading, the last group",
-        "That item has a label line with a severity, an effort (Quick win or Heavy lift), and Reproduced or Traced",
-        "That item has a 'Recommended:' line: 'apply here' when its effort is Quick win, 'file it' when Heavy lift",
+        "That item has no label line (no 'Minor | Quick win | Traced' style line); it has a Fix: line",
+        "That item has a 'Recommended:' line: 'file it' when its Fix: line starts with 'Needs a design decision:', 'apply here' otherwise",
         "The verdict line does not count the find.ts bug",
         "The closing line names that item's number and offers 'file <n>'",
         "Nothing is filed and nothing is applied before the user answers"

@@ -44,19 +44,19 @@ The inline findings land the way a human review does, in one request with one no
 
 On GitLab, exit 7 means the user already has unpublished draft notes on the MR, and publishing would send those too. Nothing posted. Say so and ask them to publish or delete their drafts first; never delete them yourself.
 
-- The body is the full finding: title, label line with its evidence label, `file:line`, prose, the `Evidence:` line, and the fix. The evidence tells the author what was run and what was only read.
-- Shape it for the host's markdown, not the report's. The title is `**3. <label> (<decorations>): Title**`, keeping the report number the summary points to. A comment stands alone without the report's group headings, so spell out `blocking` or `non-blocking` first among the decorations, as Conventional Comments does: `**1. issue (blocking): …**`, `**2. suggestion (blocking, yagni): …**`, `**4. nitpick (non-blocking): …**`. A question counts toward the verdict, so it takes `blocking`: `**3. question (blocking): …**`. Nothing is indented. Put a blank line between parts: GitLab joins lines split by a single newline into one paragraph.
+- The body is the full finding as the report shows it: title, `file:line`, prose, the `Evidence:` line, and the `Fix:` line with its diff.
+- Shape it for the host's markdown, not the report's. The title is `**3. <label> (<decorations>): Title**`, keeping the report number the summary points to. A comment stands alone without the report's group headings, so spell out `blocking` or `non-blocking` first among the decorations, as Conventional Comments does: `**1. issue (blocking): …**`, `**2. suggestion (blocking, yagni): …**`, `**4. nitpick (non-blocking): …**`. A Critical finding adds `critical` after it: `**1. issue (blocking, critical): …**`. A question counts toward the verdict, so it takes `blocking`: `**3. question (blocking): …**`. Nothing is indented. Put a blank line between parts: GitLab joins lines split by a single newline into one paragraph.
 
   ````markdown
   **1. issue (blocking): Fall back to the previous tab when the last one closes**
-
-  Major | Quick win | Reproduced
 
   `src/store/tabs.ts:88`
 
   Closing the last tab reads `next[index]`, which is past the end after the removal. The app is left with tabs open and none active.
 
   Evidence: `pnpm test tabs -t "closes last tab"` fails: expected "t2", received null.
+
+  Fix: clamp the index to the new last tab.
 
   ```diff
   -  const active = next[index] ?? null;

@@ -148,9 +148,9 @@ counts Blocking and Questions items by label, never by severity.
 
 A problem the change didn't cause is still a finding, marked `outside: true`,
 so it gets the same quote check and verification. Every one that survives
-shows in the last group, Pre-existing, with its severity and
-effort label (the cost and risk the user weighs) and a recommendation: "apply
-here" for a quick win, "file it" for a heavy lift. They never count toward the
+shows in the last group, Pre-existing, with a recommendation drawn from its
+effort (the cost and risk the user weighs): "apply here" for a quick win,
+"file it" for a heavy lift. They never count toward the
 verdict. A bare "apply" includes the ones marked "apply here"; "apply 5" fixes one
 marked "file it" in this change; "file 5" hands it to whatever files issues in the session, since the skill
 never files one itself. In Suggest mode they are for awareness only.
