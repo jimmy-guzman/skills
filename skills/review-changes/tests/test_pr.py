@@ -31,10 +31,12 @@ a = sys.argv[1:]
 body = sys.stdin.read() if "--input" in a else None
 with open(os.environ["FAKE_LOG"], "a") as fh:
     fh.write(json.dumps({"argv": a, "body": body}) + "\n")
-ep = next(x for x in a if x.startswith("repos/") or x == "graphql")
+ep = next(x for x in a if x.startswith("repos/") or x in ("graphql", "user"))
 post = "POST" in a
 query = next((x for x in a if x.startswith("query=")), "")
-if ep == "graphql" and os.environ.get("FAKE_NO_GRAPHQL"):
+if ep == "user":
+    print(json.dumps({"login": "sam" if os.environ.get("FAKE_ME_IS_AUTHOR") else "me"}))
+elif ep == "graphql" and os.environ.get("FAKE_NO_GRAPHQL"):
     sys.stderr.write("HTTP 403: GitHub GraphQL is not available\n")
     sys.exit(1)
 elif ep == "graphql" and "mutation" in query:
@@ -107,6 +109,10 @@ if ep.endswith("/draft_notes") and post:
 elif ep.endswith("/draft_notes"):
     if os.environ.get("FAKE_PENDING_DRAFT"):
         print(json.dumps({"id": 1, "note": "half-written"}))
+elif ep.endswith("/approve"):
+    if os.environ.get("FAKE_APPROVE_FAILS"):
+        sys.stderr.write("409 Conflict\n")
+        sys.exit(1)
 elif ep.endswith("/bulk_publish"):
     if os.environ.get("FAKE_PUBLISH_FAILS"):
         sys.stderr.write("500 boom\n")
@@ -452,6 +458,50 @@ class EndToEndGitHub(FakeGh):
         self.assertEqual(sorted(o["posted"] for o in out), ["inline", "review", "skipped"])
         self.assertLess(took, 3)  # review + summary are one request: no pause
 
+    def reviews_sent(self):
+        return [json.loads(p["body"]) for p in self.posted() if p["argv"][-3].endswith("/reviews")]
+
+    def test_approve_sends_one_approve_review(self):
+        path = self.batch([("finding one", {"path": "src/tabs.ts", "line": "82"}), ("summary", {})])
+        code, out, err = self.run_batch(path, "--head", "1a2b3c4", "--approve")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([o.get("posted") for o in out], ["inline", "review", None])
+        self.assertEqual(out[-1], {"approved": True})
+        self.assertEqual([r["event"] for r in self.reviews_sent()], ["APPROVE"])
+        self.assertEqual(len(self.posted()), 1)
+
+    def test_approve_summary_only_is_still_a_review(self):
+        path = self.batch([("Ready.", {})])
+        code, out, err = self.run_batch(path, "--head", "1a2b3c4", "--approve")
+        self.assertEqual((code, out[0]["posted"], out[0]["id"]), (0, "review", 7001), err)
+        self.assertEqual([r["event"] for r in self.reviews_sent()], ["APPROVE"])
+
+    def test_approve_needs_head(self):
+        code, _, err = self.run_batch(self.batch([("Ready.", {})]), "--approve")
+        self.assertEqual(code, 2)
+        self.assertIn("--head", err)
+
+    def test_approve_needs_batch(self):
+        code, _, err = self.run_pr("post", "285", "--head", "1a2b3c4", "--approve",
+                                   "--body-file", self.body)
+        self.assertEqual(code, 2)
+        self.assertIn("--batch", err)
+
+    def test_approve_own_pr_exits_8_and_posts_nothing(self):
+        self.env["FAKE_ME_IS_AUTHOR"] = "1"
+        code, _, err = self.run_batch(self.batch([("Ready.", {})]), "--head", "1a2b3c4", "--approve")
+        self.assertEqual(code, 8)
+        self.assertIn("your own", err)
+        self.assertEqual(self.posted(), [])
+
+    def test_approve_dry_run_posts_nothing(self):
+        code, out, err = self.run_batch(self.batch([("Ready.", {})]), "--head", "1a2b3c4",
+                                        "--approve", "--dry-run")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([o.get("posted") for o in out], ["dry-run:review", None])
+        self.assertEqual(out[-1], {"approved": "dry-run"})
+        self.assertEqual(self.posted(), [])
+
 
 class BatchGitLab(unittest.TestCase):
     def setUp(self):
@@ -469,7 +519,7 @@ class BatchGitLab(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def run_batch(self, entries, dry_run=False, **env):
+    def run_batch(self, entries, dry_run=False, approve=False, **env):
         rows = []
         for i, (text, loc) in enumerate(entries):
             f = os.path.join(self.tmp.name, f"b{i}.md")
@@ -480,7 +530,8 @@ class BatchGitLab(unittest.TestCase):
         with open(path, "w") as fh:
             json.dump(rows, fh)
         p = subprocess.run([sys.executable, "-I", SCRIPT, "post", "482", "--batch", path,
-                            "--provider", "gitlab"] + (["--dry-run"] if dry_run else []),
+                            "--provider", "gitlab"] + (["--dry-run"] if dry_run else [])
+                           + (["--head", "1a2b3c4", "--approve"] if approve else []),
                            env={**self.env, **env}, capture_output=True, text=True, cwd=self.tmp.name)
         return p.returncode, [json.loads(l) for l in p.stdout.splitlines() if l.strip()], p.stderr
 
@@ -575,6 +626,28 @@ class BatchGitLab(unittest.TestCase):
         self.assertEqual(code, 7)
         self.assertIn("unpublished draft notes", err)
         self.assertEqual(self.writes(), [])
+
+    def test_approve_after_publish_pinned_to_head(self):
+        code, out, err = self.run_batch([("finding 001", {"path": "src/tabs.ts", "line": "82"}),
+                                         ("summary", {})], approve=True)
+        self.assertEqual(code, 0, err)
+        kinds = [next(x for x in w["argv"] if x.startswith("projects/")).rsplit("/", 1)[-1]
+                 for w in self.writes()]
+        self.assertEqual(kinds, ["draft_notes", "bulk_publish", "notes", "approve", "482"])
+        approve = self.writes()[kinds.index("approve")]
+        self.assertEqual(json.loads(approve["body"]), {"sha": "1a2b3c4d5e6f"})
+        self.assertIn({"approved": True}, out)
+
+    def test_approve_own_mr_exits_8(self):
+        code, _, err = self.run_batch([("Ready.", {})], approve=True, FAKE_ME_IS_AUTHOR="1")
+        self.assertEqual(code, 8, err)
+        self.assertEqual(self.writes(), [])
+
+    def test_failed_approve_keeps_the_comments(self):
+        code, out, err = self.run_batch([("Ready.", {})], approve=True, FAKE_APPROVE_FAILS="1")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out[0]["posted"], "general")
+        self.assertEqual(next(o for o in out if "approved" in o)["approved"], "failed")
 
     def test_failed_publish_deletes_the_drafts_it_made(self):
         code, _, _ = self.run_batch([("finding 001", {"path": "src/tabs.ts", "line": "82"})],

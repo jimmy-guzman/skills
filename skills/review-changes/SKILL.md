@@ -267,7 +267,7 @@ Don't trim the report. When it runs past eight numbered items, add this above th
 This is long. Anything to cut? For example "drop non-blocking", "drop pre-existing", or numbers.
 ```
 
-In Suggest mode, for a PR, rerun `scripts/pr.py state`, then add one line after the report, outside it, so the report still hands off clean: `Post these to <ref>, plus a summary comment? Say "post", or name the numbers. Say "no summary" to post only the findings.` With pre-existing items, add `Pre-existing items post as one general comment for awareness; say "no awareness" to skip it.` With questions, add `Questions post as questions for the author.` With a two-sided one, add `Answer one first ("2a") to post only that side.` Say if the PR merged or closed during the review, and if a read-only or planning mode must be turned off first. Then wait.
+In Suggest mode, for a PR, rerun `scripts/pr.py state`, then add one line after the report, outside it, so the report still hands off clean: `Post these to <ref>, plus a summary comment? Say "post", or name the numbers. Say "no summary" to post only the findings.` With pre-existing items, add `Pre-existing items post as one general comment for awareness; say "no awareness" to skip it.` With questions, add `Questions post as questions for the author.` With a two-sided one, add `Answer one first ("2a") to post only that side.` When the verdict is `Ready.` and the PR isn't the user's own (`author` from `state`), add `Say "approve" to post and approve, or "approve only" to approve with just the summary.` Say if the PR merged or closed during the review, and if a read-only or planning mode must be turned off first. Then wait.
 
 Then stop. Don't edit anything yet.
 
@@ -277,7 +277,7 @@ Apply mode only, once the user says "apply" or names numbers. Read [references/a
 
 ### 7. Post findings as comments
 
-Only when the user asks ("post these", "comment on the PR", "leave inline"). Read [references/posting.md](references/posting.md) first and follow it.
+Only when the user asks ("post these", "comment on the PR", "leave inline", "approve"). Read [references/posting.md](references/posting.md) first and follow it.
 
 ## Voice
 

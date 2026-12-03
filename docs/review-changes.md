@@ -204,7 +204,10 @@ comment, and pre-existing items post together as one general
 newest marker, with or without a summary: at the current head it asks before
 reviewing again; at an older head it reviews only the delta since then, plus
 a Bugs pass on the full PR for Critical and Major issues. `edit`, `delete`,
-`reply`, and `resolve` fix or dismiss a posted finding later.
+`reply`, and `resolve` fix or dismiss a posted finding later. On a `Ready.`
+verdict the skill also offers to approve: `--approve` on the same batch call
+submits a GitHub APPROVE review or approves the GitLab MR pinned to the
+reviewed head, and refuses on the user's own PR.
 
 ## Scripts at a glance
 

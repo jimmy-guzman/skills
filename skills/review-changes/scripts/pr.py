@@ -20,7 +20,7 @@ Usage:
   pr.py post  <pr> --body-file F [--path P --line N[-M] [--removed]] [--head SHA]
               [--allow-closed] [--dry-run]
               [--provider P] [--repo R] [--host H]
-  pr.py post  <pr> --batch FILE [--head SHA] [--allow-closed] [--dry-run]
+  pr.py post  <pr> --batch FILE [--head SHA [--approve]] [--allow-closed] [--dry-run]
   pr.py edit    <pr> --comment ID --body-file F [--general | --review] [--allow-closed] [--dry-run]
   pr.py delete  <pr> --comment ID [--general] [--allow-closed] [--dry-run]
   pr.py reply   <pr> --comment ID --body-file F [--general] [--allow-closed] [--dry-run]
@@ -48,6 +48,14 @@ post prints one JSON object:
   posted (inline|general|skipped), reason, id
 On GitLab, once anything posts, one more line follows with no index:
   {"reviewer": "added"|"already"|"author"|"failed", "reason"?}
+
+--approve (with --batch and --head) also approves the PR at that head.
+  GitHub: the batch goes out as one APPROVE review, even with no inline
+  comments, and the summary is its body.
+  GitLab: after the posts, the MR is approved pinned to --head.
+Refuses with exit 8, before anything posts, when you wrote the PR. Prints
+one more line with no index: {"approved": true|"dry-run"|"failed", "reason"?};
+on failed the comments still landed.
 
 --batch posts a whole review in one call, so no shell loop is needed. FILE is
 a JSON list of {"body_file": F, "path": P, "line": "N[-M]"} objects, plus
@@ -83,6 +91,7 @@ Exit codes:
   5 gh/glab call failed (auth, network, not found); stderr says which
   6 reply or resolve found no thread for --comment
   7 --batch on GitLab found your own unpublished draft notes; nothing posted
+  8 --approve on your own PR; nothing posted
 
 Examples:
   pr.py state 285
@@ -90,6 +99,7 @@ Examples:
   pr.py post 285 --head 1a2b3c4 --path src/tabs.ts --line 88 \\
       --body-file /tmp/f1.md
   pr.py post 285 --head 1a2b3c4 --batch /tmp/findings.json
+  pr.py post 285 --head 1a2b3c4 --batch /tmp/findings.json --approve
   pr.py post !482 --body-file /tmp/general.md --dry-run
   pr.py reply 285 --comment 991 --body-file /tmp/downgrade.md
   pr.py resolve 285 --comment 991
@@ -343,6 +353,12 @@ class GitHub:
 
     SUMMARY = "review"
 
+    def is_author(self, ctx):
+        return self.api("user")["login"] == ctx["author"]
+
+    def approve(self, _ctx):
+        return None  # the batch review already carried event APPROVE
+
     def add_reviewer(self):
         return None  # GitHub lists whoever leaves a review; a general comment alone isn't worth a request
 
@@ -370,14 +386,16 @@ class GitHub:
         return self.api("-X", "POST", f"repos/{{owner}}/{{repo}}/pulls/{self.number}/comments",
                         body=payload)["id"]
 
-    def post_review(self, ctx, comments, summary):
+    def post_review(self, ctx, comments, summary, event="COMMENT"):
         """Every inline comment as one review, summary as its body. Returns (review id, comment ids)."""
-        payload = {"commit_id": ctx["head_sha"], "event": "COMMENT",
+        payload = {"commit_id": ctx["head_sha"], "event": event,
                    "body": summary or MARKER.format(ctx["head_sha"]),
                    "comments": [self.comment_payload(c["path"], *c["anchor"][:2], c["body"], c["anchor"][2])
                                 for c in comments]}
         base = f"repos/{{owner}}/{{repo}}/pulls/{self.number}/reviews"
         rid = self.api("-X", "POST", base, body=payload)["id"]
+        if not comments:
+            return rid, []
         made = {(m["path"], norm(m["body"])): m["id"] for m in self.pages(f"{base}/{rid}/comments")}
         return rid, [made.get((c["path"], norm(c["body"]))) for c in comments]
 
@@ -467,6 +485,7 @@ class GitLab:
             "title": mr["title"],
             "body": mr.get("description") or "",
             "author": (mr.get("author") or {}).get("username"),
+            "author_id": (mr.get("author") or {}).get("id"),
             "anchors": anchors,
             "bodies": bodies,
             "files": self.file_counts(),
@@ -506,6 +525,13 @@ class GitLab:
 
     SUMMARY = "general"
 
+    def is_author(self, ctx):
+        return self.api("user")["id"] == ctx.get("author_id")
+
+    def approve(self, ctx):
+        """Approve pinned to the reviewed head; GitLab refuses if the MR moved since."""
+        self.api("-X", "POST", f"{self.mr}/approve", body={"sha": ctx["head_sha"]})
+
     def add_reviewer(self):
         """Add the poster to the MR's reviewers, keeping the rest. Comments alone don't."""
         me = self.api("user")["id"]
@@ -544,7 +570,7 @@ class GitLab:
                        body={"body": body, "position": self.position(ctx, path, end, old)})
         return res["id"]
 
-    def post_review(self, ctx, comments, _summary):
+    def post_review(self, ctx, comments, _summary, _event="COMMENT"):
         """Every inline comment as a draft note, then one bulk publish. Returns (None, discussion ids).
 
         bulk_publish sends all of the user's drafts on the MR, so pending drafts made elsewhere stop it.
@@ -729,10 +755,14 @@ def cmd_post(args):
         if args.path or args.line or args.body_file:
             raise Fail(2, "--batch replaces --body-file, --path, and --line")
         entries = read_batch(args.batch)
+    elif args.approve:
+        raise Fail(2, "--approve works with --batch only")
     else:
         if bool(args.path) != bool(args.line):
             raise Fail(2, "--path and --line go together; leave both out for a general comment")
         entries = [args]
+    if args.approve and not args.head:
+        raise Fail(2, "--approve needs --head, so the approval is pinned to the reviewed head")
     bodies = [read_body(e) for e in entries]
 
     c, _ = client(args)
@@ -741,14 +771,25 @@ def cmd_post(args):
     if args.head and not head.startswith(args.head):
         raise Fail(3, f"{ctx['ref']} head is {head[:12]}, not {args.head[:12]}; "
                       "re-review the new head before posting")
+    if args.approve and c.is_author(ctx):
+        raise Fail(8, f"{ctx['ref']} is your own; you can't approve it. Nothing posted")
     seen = {}
     plans = [plan(c, seen, e, f"{MARKER.format(head)}\n{norm(b)}") for e, b in zip(entries, bodies)]
     if args.batch:
-        wrote = post_batch(c, ctx, entries, plans, args.dry_run)
+        wrote = post_batch(c, ctx, entries, plans, args.dry_run, args.approve)
     else:
         out = post_one(c, ctx, plans[0], args.dry_run)
         wrote = out["posted"] in ("inline", "general")
         print(json.dumps(out, indent=1 if args.dry_run else None))
+    if args.approve and args.dry_run:
+        print(json.dumps({"approved": "dry-run"}))
+    elif args.approve:
+        try:
+            c.approve(ctx)
+        except Fail as e:  # the comments landed; say the approval didn't
+            print(json.dumps({"approved": "failed", "reason": str(e)}))
+        else:
+            print(json.dumps({"approved": True}))
     if wrote:
         try:
             added = c.add_reviewer()
@@ -807,15 +848,17 @@ def post_one(c, ctx, p, dry_run):
     return {"posted": p["kind"], "reason": p["reason"], "id": nid}
 
 
-def post_batch(c, ctx, entries, plans, dry_run):
-    """Inline comments go out as one review; the rest as general comments, a pause apart."""
+def post_batch(c, ctx, entries, plans, dry_run, approve=False):
+    """Inline comments go out as one review; the rest as general comments, a pause apart.
+    On GitHub an approval is always a review, even with no inline comments."""
     def emit(i, out):
         print(json.dumps({"index": i, **out}))
 
     inline = [i for i, p in enumerate(plans) if p["kind"] == "inline"]
     no_path = [i for i, e in enumerate(entries) if not e.path]
     summary = no_path[-1] if no_path and plans[no_path[-1]]["kind"] == "general" else None
-    in_review = summary if inline and c.SUMMARY == "review" else None
+    review = bool(inline) or (approve and c.SUMMARY == "review")
+    in_review = summary if review and c.SUMMARY == "review" else None
     general = [i for i, p in enumerate(plans) if p["kind"] == "general" and i not in (summary, in_review)]
     if summary is not None and summary != in_review:
         general.append(summary)
@@ -833,9 +876,10 @@ def post_batch(c, ctx, entries, plans, dry_run):
         return False
 
     wrote = False
-    if inline:
+    if review:
         rid, ids = c.post_review(ctx, [plans[i] for i in inline],
-                                 plans[in_review]["body"] if in_review is not None else None)
+                                 plans[in_review]["body"] if in_review is not None else None,
+                                 "APPROVE" if approve else "COMMENT")
         for i, nid in zip(inline, ids):
             emit(i, {"posted": "inline", "reason": None, "id": nid})
         if in_review is not None:
@@ -904,6 +948,7 @@ def main(argv):
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--batch")
     p.add_argument("--review", action="store_true")
+    p.add_argument("--approve", action="store_true")
     try:
         args = p.parse_args(argv)
     except SystemExit:

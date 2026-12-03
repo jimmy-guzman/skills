@@ -9,6 +9,7 @@ Every command here uses `scripts/pr.py` in this skill's directory. Resolve it to
 - Before the first post
 - Post each finding
 - Fix or remove a posted comment
+- Approve
 - Downgrade or dismiss a posted finding
 
 ## Before the first post
@@ -95,6 +96,20 @@ When the user declined the summary:
 
 ```text
 Posted 3 to #285: 3 inline (no summary posted).
+```
+
+## Approve
+
+Only when the user's own words ask for it ("approve", "post and approve"), and only on a `Ready.` verdict. On `Not ready:` or `Ready once answered:`, say what stands in the way instead.
+
+Add `--approve` to the same `post --batch` call; it needs `--head`. "approve only" is a batch of just the summary. On GitHub the batch goes out as one APPROVE review whose body is the summary. On GitLab the MR is approved after the posts, pinned to the head. The script prints one more line with no `index`: `{"approved": true}`, or `"failed"` with a `reason`, in which case the comments still landed; say so and don't approve another way.
+
+Exit 8 means the PR is the user's own, and nothing posted. Say so, and offer to post without approving.
+
+The report line ends with `Approved.`:
+
+```text
+Posted 2 to #285: 2 inline, plus the summary. Approved.
 ```
 
 ## Fix or remove a posted comment
