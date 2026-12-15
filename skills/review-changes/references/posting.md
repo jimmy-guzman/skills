@@ -19,7 +19,7 @@ Every command here uses `scripts/pr.py` in this skill's directory. Resolve it to
 - Use the head SHA from the preflight `state` call. Pass it as `--head` on every post. The script exits 3 when the PR has moved since the review. Then stop, say so, and offer to re-review the new head.
 - The script exits 4 for a closed or merged PR. Offer, in this order: post anyway, which still notifies the author; an issue with the findings, filed by whatever files issues in this session; a follow-up change in Apply mode, if the code is the user's; or drop them. Post anyway only on an explicit yes, by rerunning with `--allow-closed`, and say in the summary comment that these are post-merge follow-ups. A draft is fine when the user asked.
 - Re-check every `file:line` at the head: write the findings to a temp file and run `python3 <skill-dir>/scripts/check_quotes.py --rev <head> --base <base> <file>` as in §4, with ids matching the report's numbers. Hunks drift under rebase, and the file at head wins. Fix a `moved` line before posting. Don't post a `missing` one.
-- Post the numbered findings except pre-existing ones, plus the pre-existing items as one general comment unless the user said "no awareness". Left-out items (judgment calls, unverified, refuted) stay off the PR unless the user names them.
+- Post the numbered findings inline except nitpicks and pre-existing ones. Nitpicks go in the summary (below), so a non-blocking comment never opens a thread the author must resolve. Pre-existing items post as one general comment unless the user said "no awareness". Left-out items (judgment calls, unverified, refuted) stay off the PR unless the user names them.
 
 ## Post each finding
 
@@ -76,18 +76,44 @@ On GitLab, exit 7 means the user already has unpublished draft notes on the MR, 
 
 The pre-existing items are one entry with no `path` or `line`, after the findings and before the summary. Its body starts `**Not from this PR, for awareness**`, then each item shaped like a finding, titled `**5. issue (non-blocking, pre-existing): …**`, with no `Recommended:` line. It doesn't count toward the summary's verdict. When the user declined the summary, the awareness entry is the batch's last entry with no path, and `pr.py` treats it as the summary: on GitHub it posts as the review body (`posted: review`). Report it as the awareness comment, not as a summary.
 
-Unless the user declined it, the summary is the batch's last entry, with no `path` or `line`. The body is two lines: the verdict, recounted over the posted findings, then `Reviewed at <short sha> against <sources>.` Nothing else: the threads already carry the findings, so leave out the `Change:` and `Scope:` lines, the Standards and Spec footer, any list of findings, the `Left out:` line, and the agent handoff line. A post-merge batch (`--allow-closed`) adds a third line saying these are post-merge follow-ups. Put a blank line between lines, as in the findings, and keep it when patching the summary later.
+Unless the user declined it, the summary is the batch's last entry, with no `path` or `line`. The body, in order: the report's `Change:` line as written; the verdict, recounted over the posted findings, with nitpick numbers added (`2 nitpicks (4, 5).`); `Reviewed at <short sha> against <sources>.`; then, when there are nitpicks, one collapsed `<details>` block holding each, shaped like an inline finding. Leave out the `Scope:` line, the Standards and Spec footer, the `Left out:` line, and the agent handoff line. A post-merge batch (`--allow-closed`) adds a line after `Reviewed at` saying these are post-merge follow-ups. Put a blank line between parts, as in the findings, and keep the blank lines after `<summary>` and before `</details>`: without them neither host renders markdown inside the block.
 
-```text
-Not ready: 1 issue (1), 1 suggestion (2). 1 question (3).
+`````markdown
+Change: Closing a tab now picks a neighbour instead of leaving none active, and each tab remembers its caret so switching back restores it. Both live in the tabs store, with the caret as a new field on TabState.
+
+Not ready: 1 issue (1), 1 suggestion (2). 1 question (3). 2 nitpicks (4, 5).
 
 Reviewed at 1a2b3c4 against AGENTS.md and issue #41.
+
+<details>
+<summary>Nitpicks (2), non-blocking</summary>
+
+**4. nitpick (non-blocking): Delete the comment that restates the code**
+
+`src/store/tabs.ts:84`
+
+`// remove the tab` sits above `next.splice(index, 1)` and adds nothing.
+
+```diff
+-  // remove the tab
+   next.splice(index, 1);
 ```
+
+**5. nitpick (non-blocking, naming): Rename `idx` to `index` to match the rest of the store**
+
+`src/store/tabs.ts:102`
+
+Every other function in `tabs.ts` uses `index`.
+
+</details>
+`````
+
+When the user declined the summary, the nitpicks still post, as one general entry after the awareness one, starting `**Nitpicks, non-blocking**` with the same items and no `<details>`. Being the batch's last entry with no path, `pr.py` treats it as the summary, as it does the awareness entry. Report it as the nitpicks comment.
 
 Then report what landed in one block:
 
 ```text
-Posted 4 to #285: 3 inline, 1 general (src/find.ts:52 is outside the diff), plus the summary.
+Posted 6 to #285: 3 inline, 1 general (src/find.ts:52 is outside the diff), plus the summary with 2 nitpicks.
 ```
 
 On GitLab, append the reviewer result when it isn't `already` or `author`: `Posted 3 to !482: 3 inline, plus the summary. Added you as a reviewer.`
@@ -123,7 +149,7 @@ python3 <skill-dir>/scripts/pr.py delete <pr> --comment <id>
 
 A GitHub review's body takes `edit --review` only: GitHub can't delete a submitted review. To retract a summary there, edit it down to a line saying why.
 
-`reply` and `resolve` take `--general` on GitLab, where a general comment is a resolvable thread that `state` counts as open. On GitHub they refuse it, since a general comment there has no thread.
+`reply` and `resolve` take `--general` on GitLab. A general comment there is a standard comment: it becomes a resolvable thread that `state` counts as open only once someone replies; before that there is nothing to resolve. On GitHub they refuse it, since a general comment there has no thread.
 
 ## Downgrade or dismiss a posted finding
 
@@ -131,4 +157,4 @@ When the user decides a posted finding no longer holds as scored (lower severity
 
 1. Reply on the finding's thread saying so, in a few words: `pr.py reply <pr> --comment <id> --body-file <tmp>`.
 2. Resolve the thread: `pr.py resolve <pr> --comment <id>`.
-3. If a summary was posted, patch it (the review body on GitHub, or the general comment on GitLab, that starts with the `<!-- review-changes: <sha> -->` marker) with `pr.py edit <pr> --comment <summary-id> --review --body-file <tmp>` (`--general` in place of `--review` when `post` said `general`), so its verdict still matches what the threads show: recount it and note the change in a few words, e.g. `Ready once answered: 2. (1 downgraded to a nitpick, resolved.)` Don't leave it stale.
+3. If a summary was posted, patch it (the review body on GitHub, or the general comment on GitLab, that starts with the `<!-- review-changes: <sha> -->` marker) with `pr.py edit <pr> --comment <summary-id> --review --body-file <tmp>` (`--general` in place of `--review` when `post` said `general`), so its verdict still matches what the threads show: rewrite the verdict line only, leaving `Change:` and the rest as posted, recount it and note the change in a few words, e.g. `Ready once answered: 2. (1 downgraded to a nitpick, resolved.)` Don't leave it stale.

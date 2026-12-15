@@ -199,7 +199,10 @@ the script refuses rather than publish those too. Once anything posts on
 GitLab, the script adds the user to the MR's reviewers, since comments alone
 don't, unless it's their own MR. A finding outside the diff becomes a general
 comment, and pre-existing items post together as one general
-"for awareness" comment unless the user declines it. Every comment carries a
+"for awareness" comment unless the user declines it. Nitpicks never open a
+thread: they go in a collapsed block in the summary, under the `Change:`
+line and the verdict, so a merge check that requires resolved threads
+isn't held up by non-blocking comments. Every comment carries a
 `<!-- review-changes: <head_sha> -->` marker. The next run's preflight reads the
 newest marker, with or without a summary: at the current head it asks before
 reviewing again; at an older head it reviews only the delta since then, plus
