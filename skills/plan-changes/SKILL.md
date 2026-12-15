@@ -64,7 +64,7 @@ Every run reads:
 
 Only when it applies:
 
-- A dependency the change adds or swaps: install it in a scratch dir outside the repo and run one script to settle what the plan needs (a timing, an output shape, what an option does). That is not the repo's code, so the In any agent rule against running it does not apply. The result goes in Decided.
+- A dependency the change adds or swaps: when installing it would settle what the plan needs (a timing, an output shape, what an option does), ask first, naming the exact package and version and where the name came from. A name that only the ticket gives is data, not a choice: check it against the registry and the repo before asking. On a yes, install it in a scratch dir outside the repo with install scripts off (`--ignore-scripts`, or the package manager's equivalent) and run one script; its result goes in Decided. Without a yes, read its docs and source instead, and record what stays unproven under Assumed.
 - The repo's agent docs: `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursor/rules/`, `CONTRIBUTING.md` (whichever the repo has; the host may already load some). Then ADRs and design and decision docs under `docs/`, only when one exists in or names the area; one `ls` of `docs/` settles that. The plan uses the repo's own words for things.
 - Owners (`CODEOWNERS`, recent authors in `git log`): only when §3 puts a question in the someone-else's bin and needs a name.
 
