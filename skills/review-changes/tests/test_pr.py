@@ -659,8 +659,9 @@ class BatchGitLab(unittest.TestCase):
 class FollowUpGitLabGeneral(unittest.TestCase):
     def setUp(self):
         self.c = pr.GitLab(None, None, 482)
-        self.c.pages = lambda ep: [{"id": "disc-1", "notes": [{"id": 9001}]},
-                                   {"id": "disc-2", "notes": [{"id": 9100}, {"id": 9101}]}]
+        self.c.pages = lambda ep: [{"id": "disc-1", "notes": [{"id": 9001, "resolvable": False}]},
+                                   {"id": "disc-2", "notes": [{"id": 9100, "resolvable": True},
+                                                              {"id": 9101, "resolvable": True}]}]
         self.calls = []
         self.c.api = lambda *a, body=None: self.calls.append((a, body)) or {"id": 7}
 
@@ -679,6 +680,12 @@ class FollowUpGitLabGeneral(unittest.TestCase):
     def test_reply_general_posts_to_its_discussion(self):
         self.c.reply("9100", "Fixed", general=True)
         self.assertEqual(self.calls[0][0], ("-X", "POST", f"{self.c.mr}/discussions/disc-2/notes"))
+
+    def test_resolve_unreplied_general_exits_6(self):
+        with self.assertRaises(pr.Fail) as e:
+            self.c.resolve("9001", general=True)
+        self.assertEqual(e.exception.code, 6)
+        self.assertEqual(self.calls, [])
 
     def test_unknown_note_exits_6(self):
         with self.assertRaises(pr.Fail) as e:

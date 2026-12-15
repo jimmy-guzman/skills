@@ -75,8 +75,8 @@ line, in the single-post shape plus "index"; lines may come out of order.
 edit, delete, reply, and resolve take the id that post returned. Pass
 --general when post said "general", and --review when it said "review"
 (edit only: a submitted GitHub review can't be deleted). On GitHub, reply
-and resolve work on inline comments only; on GitLab a general comment is a
-resolvable thread too, so they take --general there. Each prints one JSON object:
+and resolve work on inline comments only; on GitLab they take --general, but a
+general comment becomes a resolvable thread only once someone replies. Each prints one JSON object:
   <command> (true|dry-run), id
 
 post, edit, delete, and reply refuse a closed or merged PR by default and
@@ -89,7 +89,8 @@ Exit codes:
   3 head moved: the PR head is not --head; re-review before posting
   4 PR is closed or merged and --allow-closed wasn't passed; nothing posted
   5 gh/glab call failed (auth, network, not found); stderr says which
-  6 reply or resolve found no thread for --comment
+  6 reply or resolve found no thread for --comment, or resolve found an
+    unreplied GitLab general comment, which isn't resolvable yet
   7 --batch on GitLab found your own unpublished draft notes; nothing posted
   8 --approve on your own PR; nothing posted
 
@@ -618,22 +619,26 @@ class GitLab:
         self.api("-X", "DELETE", f"{self.mr}/notes/{nid}")
         return nid
 
-    # A general note is its own resolvable discussion, and state counts it as a thread.
-    def discussion_id(self, cid, general):
-        if not general:
-            return cid
+    # A general note is a standard comment: GitLab makes it a resolvable thread, and state counts it, only once someone replies.
+    def discussion(self, cid):
         for d in self.pages(f"{self.mr}/discussions"):
             if any(str(n.get("id")) == str(cid) for n in d.get("notes") or []):
-                return d["id"]
+                return d
         raise Fail(6, f"no discussion holds note {cid}")
 
     def reply(self, cid, body, general=False):
-        did = self.discussion_id(cid, general)
+        did = self.discussion(cid)["id"] if general else cid
         return self.api("-X", "POST", f"{self.mr}/discussions/{did}/notes",
                         body={"body": body})["id"]
 
     def resolve(self, cid, general=False):
-        did = self.discussion_id(cid, general)
+        if not general:
+            did = cid
+        else:
+            d = self.discussion(cid)
+            did = d["id"]
+            if not d["notes"][0].get("resolvable"):
+                raise Fail(6, f"thread {did} is not resolvable until someone replies")
         self.api("-X", "PUT", f"{self.mr}/discussions/{did}", body={"resolved": True})
         return did
 
