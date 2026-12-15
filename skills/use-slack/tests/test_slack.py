@@ -4,6 +4,7 @@ Run from the skill folder: python3 -m unittest discover -s tests
 """
 
 import http.server
+import importlib.util
 import json
 import os
 import pathlib
@@ -100,6 +101,7 @@ class FakeSlack(http.server.BaseHTTPRequestHandler):
     uploads: typing.ClassVar[list[bytes]] = []
     upload_status = 200
     url_error = None
+    upload_url = None  # None: this server's own /upload/x
 
     def do_GET(self):
         body = self.page if self.headers.get("Cookie") == "d=xoxd-test" else "<html>sign in</html>"
@@ -123,7 +125,8 @@ class FakeSlack(http.server.BaseHTTPRequestHandler):
             if type(self).url_error:
                 out = {"ok": False, "error": type(self).url_error}
             else:
-                out |= {"upload_url": f"http://{self.headers['Host']}/upload/x", "file_id": "F1"}
+                url = type(self).upload_url or f"http://{self.headers['Host']}/upload/x"
+                out |= {"upload_url": url, "file_id": "F1"}
         self._send(json.dumps(out), "application/json")
 
     def _send(self, body, ctype, status=200):
@@ -149,6 +152,7 @@ class SlackTest(unittest.TestCase):
         FakeSlack.uploads.clear()
         FakeSlack.upload_status = 200
         FakeSlack.url_error = None
+        FakeSlack.upload_url = None
         FakeSlack.page = '<script>{"api_token":"xoxc-fresh","x":1}</script>'
 
     def _run_fake(self, token, *args, stdin=None):
@@ -227,6 +231,27 @@ class SlackTest(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("upload failed", r.stderr)
         self.assertNotIn("Traceback", r.stderr)
+
+    def test_refuses_non_slack_url(self):
+        for url in ("https://evil.example", "https://slack.com.evil.example", "http://acme.slack.com"):
+            r = run("auth.test", url=url)
+            self.assertNotEqual(r.returncode, 0, url)
+            self.assertIn("refusing to send the d cookie", r.stderr)
+            self.assertNotIn("Traceback", r.stderr)
+
+    def test_refuses_non_slack_upload_url(self):
+        FakeSlack.upload_url = "https://evil.example/upload/x"
+        r = self._upload("channel=C1")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("refusing to send the d cookie", r.stderr)
+        self.assertEqual(FakeSlack.uploads, [])
+
+    def test_accepts_slack_hosts(self):
+        spec = importlib.util.spec_from_file_location("slack", SCRIPT)
+        slack = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(slack)
+        for url in ("https://acme.slack.com", "https://files.slack.com/upload/v1/x"):
+            self.assertEqual(slack.slack_host(url), url)
 
     def _one_line(self, handler, needle, token="xoxc-test"):
         srv, url = serve(handler)

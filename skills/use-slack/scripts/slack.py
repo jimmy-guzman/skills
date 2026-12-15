@@ -5,7 +5,8 @@ Usage:
   slack.py <method> [key=value ...]
   slack.py upload <path> channel=<C or D id> [thread_ts=...] [title=...] [initial_comment=@-]
 
-Env: SLACK_D_COOKIE, SLACK_URL (https://<workspace>.slack.com).
+Env: SLACK_D_COOKIE, SLACK_URL (https://<workspace>.slack.com; any other host but
+loopback is refused, so the cookie never leaves Slack).
 Optional SLACK_XOXC_TOKEN; without it, or when it has rotated, the token is
 fetched from the workspace page using the cookie.
 key=@- reads that value from stdin (one key at most), for multi-line text.
@@ -28,6 +29,17 @@ import urllib.request
 
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/130 Safari/537.36"
 TOKEN_RE = re.compile(r'"api_token":"(xoxc-[^"]+)"')
+
+
+def slack_host(url):
+    """Refuse to send the cookie anywhere but https *.slack.com (or loopback, for tests)."""
+    u = urllib.parse.urlsplit(url)
+    host = (u.hostname or "").lower()
+    if host in ("127.0.0.1", "localhost", "::1") and u.scheme in ("http", "https"):
+        return url
+    if u.scheme == "https" and (host == "slack.com" or host.endswith(".slack.com")):
+        return url
+    raise SystemExit(f"refusing to send the d cookie to {u.scheme}://{host}: not an https *.slack.com URL")
 
 
 def fetch_token(base, cookie):
@@ -81,7 +93,7 @@ def call(method, params):
     missing = [v for v in ("SLACK_D_COOKIE", "SLACK_URL") if not os.environ.get(v)]
     if missing:
         raise SystemExit(f"missing env: {', '.join(missing)} (try: zsh -ic '...')")
-    base = os.environ["SLACK_URL"].rstrip("/")
+    base = slack_host(os.environ["SLACK_URL"].rstrip("/"))
     cookie = os.environ["SLACK_D_COOKIE"]
     token = os.environ.get("SLACK_XOXC_TOKEN")
     if token:
@@ -101,7 +113,7 @@ def upload(path, params):
     got = call("files.getUploadURLExternal", {"filename": p.name, "length": len(data)})
     if not got.get("ok"):
         return got
-    req = urllib.request.Request(got["upload_url"], data=data,
+    req = urllib.request.Request(slack_host(got["upload_url"]), data=data,
                                  headers={"Cookie": f"d={os.environ['SLACK_D_COOKIE']}"})
     try:
         urllib.request.urlopen(req, timeout=120).close()
