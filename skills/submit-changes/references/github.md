@@ -68,11 +68,13 @@ gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" \
   --jq '.[] | select(.user.login == "<login>") | .head.ref'
 ```
 
-Recent merged titles, bots excluded:
+Recent merged title shapes, bots excluded. Each title prints as its prefix and `Abc` or `abc` for the case of its first word, never its words, so a draft can't copy their length or wording:
 
 ```bash
 gh api "repos/{owner}/{repo}/pulls?state=closed&sort=updated&direction=desc&per_page=50" \
-  --jq '[.[] | select(.merged_at != null and .user.type != "Bot") | .title][:10][]'
+  --jq '[.[] | select(.merged_at != null and .user.type != "Bot") | .title][:10][]' \
+  | jq -R -r '. as $t | ($t | gsub("[A-Z][A-Z0-9]+-[0-9]+"; "TICKET-N") | gsub("\\([^)]*\\)"; "(scope)")) as $s | ([$s | capture("^(?<p>\\[?(?:TICKET-N\\]?:? )?(?:[a-z]+(?:\\(scope\\))?!?: )?[^\\p{L}\\p{N}`]*)(?<c>.)")] | if length > 0 then .[0].p + (if .[0].c | test("\\p{Lu}") then "Abc" elif .[0].c | test("\\p{Ll}") then "abc" else .[0].c end) + "..." else "?" end) + (if $t | test("`") then " (backticks)" else "" end)' \
+  | sort | uniq -c | sort -rn
 ```
 
 Ticket link base:

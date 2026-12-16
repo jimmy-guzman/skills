@@ -31,6 +31,8 @@ Detect every value. Sources, highest precedence first:
 
 When a source has a convention, follow it. When none does, use the fallback and say so in the confirmation step.
 
+**Form, not content.** Recent PRs settle mechanical facts only: the title's prefix, type, casing, and backticks, the ticket link base, the closing keyword, the footer, labels, and assignee. They never set a title's length or words, or a body's sections, length, or wording: those come from §4 and [references/voice.md](references/voice.md), unless agent docs or a template say otherwise. Many recent PRs were written by an agent, maybe this one; copying them carries old habits forward as the team's convention.
+
 **Attribution line.** If the agent is set up to add an attribution line to PR bodies (a "Generated with ..." footer), it ranks below all three sources above. Detected the same way as the rest of §1 (see **Attribution convention** below).
 
 ## In any agent
@@ -112,7 +114,7 @@ When sampling recent PRs anywhere below, exclude bot authors and reverts. Review
 3. Stacked branch. The candidates are the head branches of your open PRs, from the lookup. Fetch them all in one call, one `+<candidate>:refs/remotes/<remote>/<candidate>` refspec each; shallow and single-branch clones have none of these refs otherwise. For each candidate, check `git merge-base --is-ancestor <remote>/<candidate> HEAD`, all in one loop. If one is an ancestor and closer than the default branch (smaller `git rev-list --count <remote>/<candidate>..HEAD`), propose it and ask.
 4. Default branch.
 
-**Title shape.** Agent docs, then the dominant shape (not the words) of recent merged titles. Match it exactly: ticket prefix and its punctuation, `type(scope):` if used, casing, and whether identifiers are backticked. Fallbacks: the branch's first commit subject (`git log <remote>/<base>..HEAD --format=%s | tail -1`), then plain English.
+**Title shape.** Agent docs, then the dominant shape of recent merged titles (the lookup prints shapes, not titles). Match it exactly: ticket prefix and its punctuation, `type(scope):` if used, casing, and whether identifiers are backticked. Fallback: `type: description`. This is the shape only; §4 writes the words.
 
 **Description template.** First hit wins:
 
@@ -189,10 +191,12 @@ Diff against the fetched remote base, never the local one. A stale local base sh
 
 **Where the why comes from.** The diff never says why, and a why inferred from it cannot be checked. Sources, first hit wins:
 
-1. The conversation or plan this change was made in, when this agent did the work. It holds what was tried and dropped.
+1. The conversation or plan this change was made in, when this agent did the work: what the user asked for, the constraints they set, the corrections they made, and what was tried and dropped.
 2. Commit bodies. Subjects say what; bodies carry intent.
 3. The ticket: a tracker tool for Jira or Linear ids, the host's issue view for `#n`. Often the slowest step; skip it when 1 or 2 answers.
-4. The user, asked in §5. Never the diff.
+4. The user, shown §4's marked guess in §5. Never the diff.
+
+Who asked is not a why. "Logan asked for it" or "per the mockup" names a source; the why is what users or the system could not do without the change.
 
 ### 3. Gather the evidence
 
@@ -211,45 +215,57 @@ A failure doesn't block the PR: it gets a line in the §5 summary with the reaso
 
 ### 4. Draft title and body
 
+**Type.** Name the main change's type: fix, feat, refactor, perf, chore, docs, ci, build, or test. Read it from the change itself. The title's `type:`, commit types, and the ticket's issue type (Bug, Story) are hints, and often wrong: a Story can be a fix, a `feat:` commit a refactor. When the change disagrees with a hint, the change wins and §5's summary says so. A conventional title takes this type, so title and body agree. A change with a second part big enough to need its own reason is mixed: note both types.
+
+**Two sentences.** Before any title or body, write two sentences from §2's sources:
+
+1. What was wrong or missing, for a user or the system, not who asked.
+2. The main idea of the change, in a sentence a reviewer could check the diff against.
+
+Every later sentence in the body supports one of them or is cut. When §2's sources don't give them (no session asks, no commit bodies with intent, a ticket that only says who wants it), write the best guess and mark it as one; §5 shows them first, so the user corrects two sentences, not a body. Never piece them together from the diff alone. If the second can't be said in one sentence, the change may be two PRs.
+
 **Two problems.** A Why that needs two unrelated problems is two PRs. Stop here, before any body: list the commits that belong to each problem and ask which to open first. Once that PR is open, a branch cut from its head finds it as the base through §1's stacked-branch step.
 
-**Title.** Fill the shape from §1. Don't type a `Draft:` prefix; the draft flag handles it. Describe and update keep the current title unless asked.
+**Title.** Fill the shape from §1 with a short form of the two sentences: what changed for the reader of this repo (a user for an app, a caller or operator for a service or pipeline), never the mechanism. One change, no "and"; no how ("with", "by", "via") or condition ("when", "if"), which belong in the body; about 50 characters after the prefix. A fix may name the effect ("stop scoring runs failing after 6 hours") when that fits. Longer is sometimes right; §5's lint warns, and a kept warning gets a reason in the summary. Don't type a `Draft:` prefix; the draft flag handles it. Describe and update keep the current title unless asked.
 
-**Voice.** Before the first draft, read [references/voice.md](references/voice.md): the default shape, the rules for each section, and four example bodies, each shaped by what its change holds. Read it again before any redraft whose rules are no longer in view.
+**Voice.** Before the first draft, read [references/voice.md](references/voice.md): the sections each type gets, the rules for each section, and example bodies, each shaped by what its change holds. Read it again before any redraft whose rules are no longer in view.
 
 **Body with a template.** Keep its headings, order, and checklists; _With a template_ in [references/voice.md](references/voice.md) says how to fill them. Don't tick a checkbox you can't verify from the diff or the conversation.
 
 **Body without a template.** Use the default shape in [references/voice.md](references/voice.md).
 
-**Blocks.** Before §5, reread each Approach paragraph and bullet (or the template section that asks for the changes). One that walks a path through more than two components, a structure that changed, or same-shaped cases with different outcomes may read faster as the block the default shape names; swap it in only if it does, and delete the prose it replaces. The lint can't judge this.
+**Blocks.** Before §5, reread each How paragraph and bullet (or the template section that asks for the changes). One that walks a path through more than two components, a structure that changed, or same-shaped cases with different outcomes may read faster as the block the default shape names; swap it in only if it does, and delete the prose it replaces. The lint can't judge this.
 
-**Ticket reference.** Put it where the template puts it. Otherwise it is the first line under `### Why`, alone; the §5 lint errors on one above the heading.
+**Ticket reference.** Put it where the template puts it. Otherwise it is the first line of the first section, alone; the §5 lint errors on one above the heading.
 
 - Jira or Linear: `[TICKET-ID](<link base>TICKET-ID)`, prefixed with the close keyword from §1 if any.
 - Host issue: `#123`, prefixed with the close keyword if any.
 
-**Describe and update.** Redraft from the full diff, then merge with the current description. Keep everything you did not write: uploaded images, ticked checkboxes, other sections, notes for reviewers. Drop bot spans (the auto-generated markers from §1) from the merge; §6 re-adds them from the live body at write time, so a bot that wrote after §0 survives. An empty current description needs no merge.
+**Describe and update.** Redraft from the full diff in the current shape, then merge with the current description. The old body's structure doesn't carry over: an old `## What` file list or `### Approach` is replaced by the new draft, not kept beside it. Keep what a person added that the diff can't give: uploaded images, ticked checkboxes, notes for reviewers, and a section a template requires. Put what you keep after your first section and before Review: the §5 lint errors on text above the first section or after Review. Drop bot spans (the auto-generated markers from §1) from the merge; §6 re-adds them from the live body at write time, so a bot that wrote after §0 survives. An empty current description needs no merge.
 
 ### 5. Confirm inline
 
 Write the drafted body to `<tmp>/PR_BODY.md`, then lint it. Fix every error and rerun until it exits 0, before showing the user. A `warning:` line flags a bullet's shape: reread the span, cut what the diff already says, keep what the reviewer needs. Keeping one is fine; say so in the chat summary.
 
 ```bash
-python3 <skill-dir>/scripts/lint_body.py <tmp>/PR_BODY.md --base <remote>/<base>   # create, update
+python3 <skill-dir>/scripts/lint_body.py <tmp>/PR_BODY.md --base <remote>/<base> --title '<title>'   # create, update
 python3 <skill-dir>/scripts/lint_body.py <tmp>/PR_BODY.md --files <tmp>/PR_FILES.txt   # describe
 ```
 
-`--base` lists the changed files itself. Describe takes them from the host instead, saved in §2.
+`--base` lists the changed files itself. Describe takes them from the host instead, saved in §2. Describe and update pass `--title` only when the title is changing. Add `--template` when the body follows a template from §1: it turns off the default-shape checks. Quote the title for the shell: write each `'` in it as `'\''`. Title problems print as `title:` warnings.
 
 Before printing, apply the attribution rule from Principle.
 
-If §2 found no why, ask with the draft: "What prompted this?" For Review, first draft it from what the session holds (a review's left-out notes, a behavior no test covers, a choice the ticket left open) and put it in the draft for the user to cut. Ask the open Review question only when the session holds none of these, and ask it with the question tool, apart from "Go ahead?", so a "go" can't answer both. The user corrects a body, not a form. A "just open it" skips the Review question, never the Why one: a body with no why doesn't ship, so lint again once the answer is in.
+For Review, first draft it from what the session holds (a review's left-out notes, a behavior no test covers, a choice the ticket left open) and put it in the draft for the user to cut. Ask the open Review question only when the session holds none of these, and ask it with the question tool, apart from "Go ahead?", so a "go" can't answer both. The user corrects a body, not a form. A "just open it" skips the Review question.
+
+Above the conventions list, print §4's two sentences, each with its source ("from your ask", "from the commit bodies", or "guessed from the ticket, correct me"). They are not a separate question: "go" accepts them. A correction to either one means redrafting the title and body from it, then linting again.
 
 Before the title and body, print a short list of the conventions you found. One fact per line, in plain words. Give a source only where the user might disagree. Put all the empty fields on one "Not set" line. Put the actions last:
 
 ```markdown
 - Opening a merge request on GitLab into `develop` (from AGENTS.md)
 - Title: `PROJ-123: desc`, like 7 of the last 10 MRs
+- Shaped as a fix (the ticket says Story; the change restores broken behavior)
 - Body: the `Default.md` template
 - Ticket: PROJ-123, closed with `Closes`
 - Labels: `frontend`, like 8 of your last 10
@@ -265,7 +281,7 @@ The evidence line from §3 is present whenever the change type calls for evidenc
 
 For describe and update, also show what changed against the current description.
 
-`Go ahead with this? Say "go", or name an edit.` No pushes, uploads, or host writes until then. A request that already said to go ahead ("just open it", "ship it") is the approval: print the summary and continue to §6.
+`Go ahead with this? Say "go", or name an edit.` No pushes, uploads, or host writes until then. A request that already said to go ahead ("just open it", "ship it") is the approval: print the summary and continue to §6. When either of §4's two sentences is a guess, it isn't: print the summary and wait for "go" or a correction.
 
 If the user corrects a detected convention, apply it to this PR. If it sounds durable ("we always target develop"), offer once to add it to `AGENTS.md` (team) or the user's personal agent instructions (personal). Don't write either without a yes.
 

@@ -163,7 +163,7 @@ No answer keeps it here. No ticket: options 3 to 5 don't exist, and nothing look
 In a host plan mode, every write outside the host's own plan file is blocked. Ask this question with the question tool before calling the host's plan-approval action (in Claude Code that's `ExitPlanMode`), and record the answer. That action never answers where the plan document goes, so it doesn't replace this question. Carry out the answer once the host leaves plan mode and the write is no longer blocked.
 
 A posted comment is not the full plan: a ticket reader wants the approach, not the internal contract. Write it as:
-- **Approach.** 2-4 sentences of prose, in the voice submit-changes uses for its Approach paragraph: the real decisions (what changes, the files or areas it touches, anything departing from the repo's usual pattern), not the Steps list restated.
+- **Approach.** 2-4 sentences of prose: the real decisions (what changes, the files or areas it touches, anything departing from the repo's usual pattern), not the Steps list restated.
 - **Risk.** Zone and reversal only (`red zone, reverts by flag`). Drop build-in and in-flight; those are build logistics for whoever picks up the work, not useful on the ticket.
 - **Deviations.** One line, only when the plan's Change, Decided, or Assumed differs from what the ticket's own body or comments say the problem is. Leave the line out entirely when there's none; never write "none."
 

@@ -61,12 +61,14 @@ Your open MR branches (stacked-branch check):
 glab mr list --author=@me -F json | jq -r '.[].source_branch'
 ```
 
-Recent merged titles, bots excluded (also drop access-token users named `*_bot_*`):
+Recent merged title shapes, bots excluded (also drop access-token users named `*_bot_*`). Each title prints as its prefix and `Abc` or `abc` for the case of its first word, never its words, so a draft can't copy their length or wording:
 
 ```bash
 glab mr list --merged --per-page=20 -F json \
   | jq -r '.[] | select(.author.username | test("(^|[_-])bot([_-]|$)|renovate|dependabot"; "i") | not) | .title' \
-  | head -10
+  | head -10 \
+  | jq -R -r '. as $t | ($t | gsub("[A-Z][A-Z0-9]+-[0-9]+"; "TICKET-N") | gsub("\\([^)]*\\)"; "(scope)")) as $s | ([$s | capture("^(?<p>\\[?(?:TICKET-N\\]?:? )?(?:[a-z]+(?:\\(scope\\))?!?: )?[^\\p{L}\\p{N}`]*)(?<c>.)")] | if length > 0 then .[0].p + (if .[0].c | test("\\p{Lu}") then "Abc" elif .[0].c | test("\\p{Ll}") then "abc" else .[0].c end) + "..." else "?" end) + (if $t | test("`") then " (backticks)" else "" end)' \
+  | sort | uniq -c | sort -rn
 ```
 
 Ticket link base:
