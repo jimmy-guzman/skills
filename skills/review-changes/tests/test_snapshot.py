@@ -81,6 +81,18 @@ class SnapshotTest(unittest.TestCase):
             self.assertFalse((r / "added.txt").exists())
             self.assertIn("+stray", pathlib.Path(out["patch"]).read_text())
 
+    def test_guard_leaves_the_tree_alone_when_head_moved(self):
+        with tempfile.TemporaryDirectory() as repo:
+            git = make_repo(repo)
+            r = pathlib.Path(repo)
+            before = run(repo)
+            (r / "a.txt").write_text("pulled\n")
+            git("commit", "-q", "-am", "pull")
+            out = json.loads(run(repo, "--guard", before))
+            self.assertFalse(out["reverted"])
+            self.assertEqual(out["files"], ["a.txt"])
+            self.assertEqual((r / "a.txt").read_text(), "pulled\n")
+
     def test_cleanup_removes_worktree_and_branch_and_reports_edits(self):
         with tempfile.TemporaryDirectory() as repo:
             git = make_repo(repo)

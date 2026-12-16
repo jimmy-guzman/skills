@@ -149,6 +149,8 @@ python3 <skill-dir>/scripts/pr.py delete <pr> --comment <id>
 
 A GitHub review's body takes `edit --review` only: GitHub can't delete a submitted review. To retract a summary there, edit it down to a line saying why.
 
+To resolve or reply on a thread found by `state` rather than posted this run, pass its anchor's `id` as `--comment`, with no `--general`.
+
 `reply` and `resolve` take `--general` on GitLab. A general comment there is a standard comment: it becomes a resolvable thread that `state` counts as open only once someone replies; before that there is nothing to resolve. On GitHub they refuse it, since a general comment there has no thread.
 
 ## Downgrade or dismiss a posted finding

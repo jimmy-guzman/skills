@@ -162,9 +162,12 @@ never files one itself. In Suggest mode they are for awareness only.
   or working tree.
 - **Tree-guard.** `snapshot.py --guard <before>` diffs the tree against the
   pin when verification starts and again once every batch is back; any stray
-  edit is reverted and saved to a patch file that gets reported.
+  edit is reverted and saved to a patch file that gets reported. When HEAD
+  moved since the pin (a pull, commit, or checkout), it reverts nothing and
+  only reports the files and the patch.
 - **No shell compounds for mutations.** Every mutating step is one plain
-  `python3 scripts/...` call taking file paths. Read-only lookups prefer a
+  command taking file paths: a `python3 scripts/...` call, or `git apply` on
+  the guard's patch. Read-only lookups prefer a
   flag over a pipe and may pipe when no flag does it. Nothing uses `$(...)`,
   backticks, or `>`: some hosts block or always prompt on those, so the
   scripts do the compound git work instead of the agent's shell.
@@ -216,7 +219,7 @@ reviewed head, and refuses on the user's own PR.
 
 | Script | Purpose | Called from |
 |---|---|---|
-| `snapshot.py` | Pin the working tree as a commit; with `--guard`, revert and save any edits since a pin | §1 (pin), §4 (tree guard), §6 (pre/post-apply) |
+| `snapshot.py` | Pin the working tree as a commit; with `--guard`, save any edits since a pin and revert them unless HEAD moved | §1 (pin), §4 (tree guard), §6 (pre/post-apply) |
 | `pack.py` | Build the shared read surface (diff.patch, files/, callers.txt, tests.txt) from a diff file | §1, once per revision |
 | `check_quotes.py` | Confirm a finding's quote sits at its claimed file:line | §4, and again before posting (rebase drift) |
 | `pr.py` | Wrap `gh`/`glab` behind one JSON interface: `state` (PR info), `post` (one comment or a `--batch`), and `edit`/`delete`/`reply`/`resolve` for posted ones | §1 (state), §7 (post and follow-ups) |

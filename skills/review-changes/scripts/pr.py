@@ -42,7 +42,9 @@ GitHub's REST API has no resolved flag, so resolved comes from GraphQL. Where
 GraphQL is blocked, state still works: each anchor's resolved is null and
 threads.unknown counts them. resolve needs GraphQL and fails where it's blocked.
 On GitLab, an anchor is outdated when its diff position was taken at a head
-other than the MR's current one.
+other than the MR's current one. Each anchor's id is the one reply and
+resolve take: the thread's first comment id on GitHub, the discussion id on
+GitLab.
 
 post prints one JSON object:
   posted (inline|general|skipped), reason, id
@@ -316,6 +318,7 @@ class GitHub:
         for notes in threads:
             c, t = notes[0], match(known, notes)
             anchors.append({
+                "id": c["id"],
                 "path": c["path"],
                 "line": c.get("line") or c.get("original_line"),
                 # None when GraphQL is unavailable: unknown, not open.
@@ -471,6 +474,7 @@ class GitLab:
                 continue
             pos = first.get("position") or {}
             anchors.append({
+                "id": d["id"],
                 "path": pos.get("new_path") or pos.get("old_path"),
                 "line": pos.get("new_line") or pos.get("old_line"),
                 "resolved": bool(first.get("resolved")),
@@ -769,6 +773,10 @@ def cmd_post(args):
     if args.approve and not args.head:
         raise Fail(2, "--approve needs --head, so the approval is pinned to the reviewed head")
     bodies = [read_body(e) for e in entries]
+    for i, (e, b) in enumerate(zip(entries, bodies)):
+        if args.batch and e.path and re.match(r"\*\*\d+\. nitpick\b", b):
+            raise Fail(2, f"--batch entry {i} is a nitpick with a path: "
+                          f"nitpicks go in the summary, not inline")
 
     c, _ = client(args)
     ctx = open_state(c, args)

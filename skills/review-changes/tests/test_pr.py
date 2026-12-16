@@ -259,6 +259,8 @@ class EndToEndGitHub(FakeGh):
         # The review body's marker is newer than the inline comment's.
         self.assertEqual(out["last_reviewed_sha"], "0f0f0f0")
         self.assertEqual(out["last_number"], 4)
+        # The id is what reply and resolve take: the first comment's id.
+        self.assertIn(991, [a["id"] for a in out["threads"]["anchors"]])
 
     def test_state_without_graphql(self):
         # Some sessions answer every GraphQL call with 403. state must still work,
@@ -433,6 +435,14 @@ class EndToEndGitHub(FakeGh):
         code, _, err = self.run_batch(path)
         self.assertEqual(code, 2)
         self.assertIn("entry 1", err)
+        self.assertFalse(os.path.exists(self.log))  # rejected before any gh call
+
+    def test_batch_inline_nitpick_posts_nothing(self):
+        path = self.batch([("**4. nitpick (non-blocking): Rename idx**",
+                            {"path": "src/tabs.ts", "line": "82"})])
+        code, _, err = self.run_batch(path)
+        self.assertEqual(code, 2)
+        self.assertIn("nitpick", err)
         self.assertFalse(os.path.exists(self.log))  # rejected before any gh call
 
     def test_batch_pauses_between_general_comments(self):
@@ -719,6 +729,8 @@ class StateGitLab(unittest.TestCase):
         c.api = lambda *a, body=None: {"state": "opened", "sha": "cur", "target_branch": "main",
                                        "title": "t"}
         self.assertEqual([a["outdated"] for a in c.state()["anchors"]], [False, False, True])
+        # The id is what reply and resolve take: the discussion id.
+        self.assertEqual([a["id"] for a in c.state()["anchors"]], ["disc1", "disc2", "disc3"])
 
     def test_newest_marker_by_note_time(self):
         c = pr.GitLab(None, None, 482)
