@@ -36,9 +36,9 @@ cargo tree -d                                  # crates locked at more than one 
 For what a specific release declares, use the crates.io API. It rejects requests without a `User-Agent`:
 
 ```sh
-curl -s -A "fix-dep-vulns" https://crates.io/api/v1/crates/<parent>/<version>/dependencies \
+curl -s -A "secure-deps" https://crates.io/api/v1/crates/<parent>/<version>/dependencies \
   | jq -r '.dependencies[] | select(.crate_id=="<pkg>") | "\(.req) \(.kind) optional=\(.optional) target=\(.target)"'
-curl -s -A "fix-dep-vulns" https://crates.io/api/v1/crates/<pkg> | jq -r '.crate.max_stable_version'   # latest
+curl -s -A "secure-deps" https://crates.io/api/v1/crates/<pkg> | jq -r '.crate.max_stable_version'   # latest
 ```
 
 Requirements are caret by default: `0.4` means `^0.4`, so `>=0.4.0, <0.5.0`. Below 1.0 every minor is a major.

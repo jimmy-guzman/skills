@@ -1,7 +1,7 @@
 ---
-name: fix-dep-vulns
+name: secure-deps
 description: >
-  Triage and fix security vulnerabilities in pnpm, uv, pip, or Cargo
+  Triages and fixes security vulnerabilities in pnpm, uv, pip, or Cargo
   dependencies without reaching for overrides first. Use this whenever the user shares a
   vulnerability finding, a GHSA, CVE, PYSEC, RUSTSEC, or OSV advisory,
   `pnpm audit`, `uv audit`, `pip-audit`, or `cargo audit` output, or a security alert or screenshot from
@@ -126,7 +126,7 @@ If the user wants a merge request or pull request, hand off to the `submit-chang
 
 ## Things to watch
 
-- **Release age.** pnpm's `minimumReleaseAge` (default one day since pnpm 11) and uv's `exclude-newer` keep fresh releases out of the tree. A fix published inside that window won't install yet. Cargo has no delay, but its MSRV-aware resolver skips a fix that needs a newer Rust. Tell the user instead of working around it (_Release age_). The delay protects against malicious releases.
+- **Release age.** pnpm's `minimumReleaseAge` (default one day since pnpm 11), uv's `exclude-newer`, and pip 26+'s `uploaded-prior-to` keep fresh releases out of the tree. A fix published inside that window won't install yet. Cargo has no delay, but its MSRV-aware resolver skips a fix that needs a newer Rust. Tell the user instead of working around it (_Release age_). The delay protects against malicious releases.
 - **Registry mirrors.** Company mirrors can lag the public registry. If the registry lookup doesn't show a version the advisory mentions, say so. It's an infrastructure question, not a tree problem.
 - **Targeted updates.** Re-resolve one package (`pnpm update <pkg>`, `uv lock --upgrade-package <pkg>`, `cargo update -p <pkg>`) rather than everything. A bare update bumps every package within range and turns a security fix into a large, hard-to-review diff.
 - **Prod vs dev.** `pnpm why` labels dev paths. `uv audit --no-dev` drops the `dev` group, but other groups and extras still count; check `uv tree --invert` for the real path. pip repos usually split `requirements.txt` from `requirements-dev.txt`; a finding only in the dev file is dev-only. `cargo audit` can't filter; use `cargo tree -i <pkg> -e no-dev --target all`, since a path may exist only on another platform or behind a feature.

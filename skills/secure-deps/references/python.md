@@ -127,4 +127,4 @@ pip: `pip-audit --ignore-vuln <id>` has no config-file form. Put it on the audit
 
 uv's `exclude-newer` (under `[tool.uv]`, or `UV_EXCLUDE_NEWER`) rejects releases newer than a date or younger than a duration such as `"1 week"`. `exclude-newer-package` does the same per package. If the patched release is inside that window, `uv lock --upgrade-package` won't pick it up. Report it to the user. Don't lower the setting unless they ask.
 
-pip has no equivalent.
+pip 26+: `--uploaded-prior-to` (also `uploaded-prior-to` in pip.conf, `PIP_UPLOADED_PRIOR_TO`). Older pip has none.

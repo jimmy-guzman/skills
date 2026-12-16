@@ -70,12 +70,12 @@ pnpx skills add jimmy-guzman/skills --skill retro-changes -g
 
 ### Other
 
-#### [`fix-dep-vulns`](skills/fix-dep-vulns/SKILL.md)
+#### [`secure-deps`](skills/secure-deps/SKILL.md)
 
 Triage and fix dependency vulnerabilities in pnpm, uv, pip, and Cargo projects, preferring lockfile refreshes and parent upgrades over overrides.
 
 ```sh
-pnpx skills add jimmy-guzman/skills --skill fix-dep-vulns -g
+pnpx skills add jimmy-guzman/skills --skill secure-deps -g
 ```
 
 #### [`use-slack`](skills/use-slack/SKILL.md)
