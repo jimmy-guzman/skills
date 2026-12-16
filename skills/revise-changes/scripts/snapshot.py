@@ -19,7 +19,10 @@ left out so they never land as gitlinks.
 --guard takes a fresh snapshot as AFTER. When the trees match it prints
 {"changed": false}. Otherwise it saves `git diff-tree -p --binary BEFORE AFTER`
 to a temp file, applies the reverse to the working tree, and prints
-{"changed": true, "files": [...], "patch": "<path>"}.
+{"changed": true, "reverted": true, "files": [...], "patch": "<path>"}.
+When HEAD moved since BEFORE (a pull, commit, or checkout), the change is the
+user's: it saves the patch, reverts nothing, and prints "reverted": false with
+a "reason".
 
 --cleanup takes worktree paths or branch names. For a worktree it records
 `git status --porcelain` there, removes it with --force, and deletes the
@@ -72,8 +75,8 @@ def snapshot():
         tree = git("write-tree", env=env).decode().strip()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    head = subprocess.run(["git", "rev-parse", "-q", "--verify", "HEAD"], capture_output=True, text=True, check=False)
-    parent = ["-p", head.stdout.strip()] if head.returncode == 0 else []
+    head = rev("HEAD")
+    parent = ["-p", head] if head else []
     return git("commit-tree", tree, *parent, "-m", "snapshot").decode().strip()
 
 
@@ -85,8 +88,17 @@ def guard(before):
     fd, patch = tempfile.mkstemp(prefix="snapshot-guard-", suffix=".patch")
     with os.fdopen(fd, "wb") as f:
         f.write(git("diff-tree", "-p", "--binary", before, after))
+    # HEAD moved since the snapshot (a pull, commit, or checkout): that's the user,
+    # and reverting would undo their work. Report it and leave the tree alone.
+    if rev(f"{before}^") != rev("HEAD"):
+        return {"changed": True, "reverted": False, "reason": "HEAD moved since the snapshot", "files": files, "patch": patch}
     git("apply", "--binary", input=git("diff-tree", "-p", "--binary", after, before))
-    return {"changed": True, "files": files, "patch": patch}
+    return {"changed": True, "reverted": True, "files": files, "patch": patch}
+
+
+def rev(name):
+    r = subprocess.run(["git", "rev-parse", "-q", "--verify", name], capture_output=True, text=True, check=False)
+    return r.stdout.strip() if r.returncode == 0 else None
 
 
 def cleanup_one(t, here):
