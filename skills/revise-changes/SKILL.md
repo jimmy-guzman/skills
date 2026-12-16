@@ -73,6 +73,8 @@ End with one question, and do only the steps the answer names. Replies go to a s
 
 The question lists only the steps still owed, in this order: commit (fixes applied and not committed; show the commit message), push (fixes not on the PR yet), post. With all three owed: `Commit, push, and post these replies? Say "go", or name the steps, a different message, or the threads to post.` With only the replies owed: `Post these replies? Say "post", or name the threads to post.` "go" does every step listed; a step the answer leaves out doesn't happen. If the user asked up front to post without seeing drafts ("reply to the reviewers"), post is already answered: ask only about the steps before it, or post when none is owed.
 
+Commit the fixes as a new commit on top of the branch. Amend, fixup, or squash only when the user says so or the repo's history shows that convention (`fixup!` commits, a CONTRIBUTING rule): an amend rewrites commits reviewers already saw and needs a force-push.
+
 A Fixed reply describes code the PR doesn't have until it's pushed, so it never posts ahead of its push. On "post" alone with applied fixes still off the PR, ask whether to push first, committing first if the fixes aren't committed. After the push, rerun the §5 dry-run with `--commit <short-sha>` and check every Fixed body shows the SHA. The SHA is the newest commit that holds the fixes, `git log -1 --format=%h -- <files the fixes changed>`, not HEAD, which may be a later, unrelated commit. If the commit, the push, or that dry-run fails, or a Fixed body still shows `<!--commit-->`, stop and report. Don't post, even when the user asked up front to.
 
 ### 7. Post
