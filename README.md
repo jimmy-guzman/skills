@@ -68,7 +68,9 @@ Look back at a finished change, find what it cost, and turn each lesson into a c
 pnpx skills add jimmy-guzman/skills --skill retro-changes -g
 ```
 
-### Other
+### Dependencies
+
+One fixes a security advisory with the smallest change; the other catches up on purpose and acts on what changed. Both respect the repo's own pins and release-age settings.
 
 #### [`secure-deps`](skills/secure-deps/SKILL.md)
 
@@ -77,6 +79,16 @@ Triage and fix dependency vulnerabilities in pnpm, uv, pip, and Cargo projects, 
 ```sh
 pnpx skills add jimmy-guzman/skills --skill secure-deps -g
 ```
+
+#### [`update-deps`](skills/update-deps/SKILL.md)
+
+Update pnpm, uv, pip, Cargo, and GitHub Actions dependencies within the repo's minimum release age, then study the changelogs: apply the quick wins and draft tickets for what matters.
+
+```sh
+pnpx skills add jimmy-guzman/skills --skill update-deps -g
+```
+
+### Other
 
 #### [`use-slack`](skills/use-slack/SKILL.md)
 
