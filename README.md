@@ -82,7 +82,7 @@ pnpx skills add jimmy-guzman/skills --skill secure-deps -g
 
 #### [`update-deps`](skills/update-deps/SKILL.md)
 
-Update pnpm, uv, pip, Cargo, and GitHub Actions dependencies within the repo's minimum release age, then study the changelogs: apply the quick wins and draft tickets for what matters.
+Update pnpm, Bun, uv, pip, Cargo, and GitHub Actions dependencies within the repo's minimum release age, then study the changelogs: apply the quick wins and draft tickets for what matters.
 
 ```sh
 pnpx skills add jimmy-guzman/skills --skill update-deps -g

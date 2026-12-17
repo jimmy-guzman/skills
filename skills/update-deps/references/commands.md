@@ -2,11 +2,12 @@
 
 Tools run through `npx` are pinned to a major, so a new major of the tool can't change flags under you. Bump the pin on purpose.
 
-Read only the section for the repo's ecosystem, plus _GitHub Actions_ when the repo has `.github/workflows/`. Each section has _Release age_, _Outdated_, _Update_, and _Pins_. _Changelogs_ is shared.
+Read only the section for the repo's ecosystem, plus _GitHub Actions_ when the repo has `.github/workflows/`. Each section has _Release age_, _Outdated_, _Update_, and _Pins_. Bun shares pnpm's _Outdated_ and _Update_, so read both sections. _Changelogs_ is shared.
 
 ## Contents
 
 - pnpm
+- Bun
 - uv and pip
 - Cargo
 - GitHub Actions
@@ -16,16 +17,19 @@ Read only the section for the repo's ecosystem, plus _GitHub Actions_ when the r
 
 **Release age.** `minimumReleaseAge` (minutes) and `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`. Defaults to 1440 on pnpm 11+. pnpm enforces it on install, and ncu reads it automatically when `--cooldown` isn't passed.
 
-**Outdated.** Use [npm-check-updates](https://github.com/raineorshine/npm-check-updates) (ncu) for the inventory. It picks the version the cooldown allows and handles workspaces. Run it read-only; without `-u` it changes nothing.
+**Outdated.** Use [npm-check-updates](https://github.com/raineorshine/npm-check-updates) (ncu) for the inventory. It picks the version the cooldown allows and handles workspaces. Run it read-only; without `-u` it changes nothing. In a single-package repo, drop `--workspaces --root` from every ncu command here; ncu errors without a workspace.
 
 ```sh
 npx npm-check-updates@23 --workspaces --root --format group,time      # human-readable, grouped by patch/minor/major
+npx npm-check-updates@23 --workspaces --root --target minor           # same-major updates hidden behind a new major
 npx npm-check-updates@23 --workspaces --root --jsonUpgraded           # machine-readable
 npx npm-check-updates@23 --workspaces --root --format cooldown        # what the release age held back
 pnpm outdated -r --long                                            # fallback; shows deprecation notices
 ```
 
 When the latest version is inside the cooldown, ncu falls back to the newest version that clears it. That's the right default here. List skipped versions under _Held back_.
+
+Run both the default and `--target minor`. The default compares against `latest` only, so when a new major is out it hides the newest release of the current major.
 
 **Update.**
 
@@ -34,14 +38,24 @@ Use `--target semver` for the same-major batch, never `--target minor`. ncu's `m
 ```sh
 npx npm-check-updates@23 --workspaces --root --target semver -u && pnpm install  # same-major batch
 npx npm-check-updates@23 --workspaces --root --filter <pkg> -u && pnpm install   # one package
-pnpm update -r <pkg>                                                          # lockfile only, within ranges
+pnpm update -r --no-save <pkg>                                                # lockfile only, within ranges
 ```
+
+When the repo's release age is stricter than pnpm's own, run every `pnpm install` and `pnpm update` here with `--config.minimumReleaseAge=<minutes>`. ncu writes a caret range, and a plain install resolves it to a version still inside the window. pnpm 11.1.3+ fails if the lockfile already holds a version inside the window; older versions can install it silently. Report that version and ask; don't rebuild the lockfile.
 
 Bisecting a broken batch: `npx npm-check-updates@23 --target semver --doctor -u --doctorInstall "pnpm install" --doctorTest "<repo test command>"`. It bumps and tests one package at a time and keeps only the ones that pass.
 
 Catalogs (`catalog:` in `pnpm-workspace.yaml`): check that ncu updated the catalog entry, not the per-package specifier.
 
 **Pins.** `overrides`, `patchedDependencies`, and `catalog` in `pnpm-workspace.yaml`. Exact versions (no `^` or `~`) in `package.json`. Files in `patches/`.
+
+## Bun
+
+**Release age.** `minimumReleaseAge` (seconds, or on Bun 1.4.4+ a string such as `"3d"`) and `minimumReleaseAgeExcludes` under `[install]` in `bunfig.toml`. Off by default. Bun enforces it on install. Pass it to ncu yourself with `--cooldown <days>`.
+
+**Outdated and update.** The ncu commands from _pnpm_, run with `bunx`, then `bun install` instead of `pnpm install`. When the release age isn't in `bunfig.toml`, or is stricter than it, use `bun install --minimum-release-age <seconds>`, for the same reason as pnpm. Bun before 1.4.4 rejects or silently ignores a day string such as `3d`. ncu detects Bun from the lockfile. With a `catalog` in the root `package.json`, `--jsonUpgraded` leaves out the root's own dependencies; use the `--format group,time` output instead.
+
+**Pins.** `overrides`, `resolutions`, `patchedDependencies`, and `catalog` in the root `package.json`. Exact versions (no `^` or `~`). Files in `patches/`.
 
 ## uv and pip
 
@@ -128,6 +142,6 @@ gh api repos/<owner>/<repo>/contents/CHANGELOG.md -q .content | base64 -d
 gh api repos/<owner>/<repo>/compare/<old-tag>...<new-tag> -q '.commits[].commit.message'   # no notes at all
 ```
 
-To find the repo from a package: `pnpm view <pkg> repository.url`, `curl -s https://pypi.org/pypi/<pkg>/json | jq .info.project_urls`, or `curl -s -A update-deps https://crates.io/api/v1/crates/<pkg> | jq .crate.repository`. Monorepo packages often tag as `<pkg>@<version>`, so filter the release list by name.
+To find the repo from a package: `pnpm view <pkg> repository.url` (Bun: `bun pm view <pkg> repository.url`), `curl -s https://pypi.org/pypi/<pkg>/json | jq .info.project_urls`, or `curl -s -A update-deps https://crates.io/api/v1/crates/<pkg> | jq .crate.repository`. Monorepo packages often tag as `<pkg>@<version>`, so filter the release list by name.
 
 GitLab-hosted packages: `glab release view <tag> -R <group>/<repo>`.
