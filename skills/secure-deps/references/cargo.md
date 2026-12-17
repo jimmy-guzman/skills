@@ -7,7 +7,7 @@ Covers Rust projects with a `Cargo.lock`. Headings match the italic names in `SK
 - Cargo 1.62: `cargo add`. 1.66: `cargo remove`. 1.82: `cargo info`.
 - Cargo 1.84: MSRV-aware resolver (`resolver = "3"`, default on edition 2024). See _Release age_.
 
-Check `cargo --version`, and `rust-version` in `Cargo.toml` and `rust-toolchain.toml` if set. `cargo audit` is a separate install: `cargo install cargo-audit --locked`.
+Check `cargo --version`, and `rust-version` in `Cargo.toml` and `rust-toolchain.toml` if set. `cargo audit` is a separate install; ask first: `cargo install cargo-audit --locked`.
 
 ## Contents
 
