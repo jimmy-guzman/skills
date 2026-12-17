@@ -70,6 +70,12 @@ summary. Every entry and the head are checked before anything posts.
   once; the summary posts after as a general comment. Refuses with exit 7 if
   you already have unpublished draft notes on the MR, since publishing would
   send them too.
+The summary's verdict line links each posted finding's number to its comment
+(the numbers in parentheses, and the list before the first period on a
+`Ready once answered:` or post-merge line): GitLab before the
+summary posts, GitHub by editing the review body right after. Prints one more
+line with no index when it linked any: {"linked": N}, or "failed" with a
+reason, in which case the review still landed with plain numbers.
 A line outside the diff becomes its own general comment, a second apart per
 GitHub's rate-limit guidance. Prints one JSON object per entry, one per
 line, in the single-post shape plus "index"; lines may come out of order.
@@ -110,6 +116,9 @@ Examples:
 
 MARKER = "<!-- review-changes: {} -->"
 MARKER_RE = re.compile(r"<!--\s*review-changes:\s*([0-9a-f]{7,40})\s*-->\n?")
+LINK_RE = re.compile(r"\[(\d+)\]\(https?://[^)\s]*\)")
+VERDICT_RE = re.compile(r"^(Not ready:|Ready once answered:|Ready\.|Post-merge follow-ups:)(.*)$",
+                        re.MULTILINE)
 HUNK_RE = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
 
 # GitHub asks for at least a second between content-creating requests to stay under
@@ -210,8 +219,42 @@ def norm(body):
     return MARKER_RE.sub("", body or "").strip()
 
 
+def same(body):
+    """A body as the duplicate check compares it: no marker, and a linked `[3](url)` back to `3`,
+    so a retry still matches a summary whose verdict was linked after it posted."""
+    return LINK_RE.sub(r"\1", norm(body))
+
+
+def item_number(body):
+    """The report number of a finding's body (`**3. issue ...`), or None."""
+    m = re.match(r"\*\*(\d+)\.", norm(body))
+    return m and m.group(1)
+
+
+def link_numbers(text, links):
+    return re.sub(r"(?<![\w\[])(\d+)(?![\w\]])",
+                  lambda m: f"[{m[1]}]({links[m[1]]})" if m[1] in links else m[0], text)
+
+
+def link_verdict(body, links):
+    """Turn the finding numbers on the summary's verdict line into links to their comments:
+    the numbers in parentheses, and on a questions-only or post-merge line the list before the
+    first period."""
+    def fix(m):
+        head, rest = m[1], LINK_RE.sub(r"\1", m[2])  # relinking a linked line changes nothing
+        lead = ""
+        if head.startswith(("Ready once", "Post-merge")):
+            lead, dot, rest = rest.partition(".")
+            lead = link_numbers(lead, links) + dot
+        return head + lead + re.sub(r"\(([^()]*)\)", lambda p: f"({link_numbers(p[1], links)})", rest)
+    return VERDICT_RE.sub(fix, body, count=1)
+
+
 def keep_marker(old, body):
-    """An edit replaces the whole body; carry the old marker over so state still counts the post."""
+    """An edit replaces the whole body; carry the old marker over so state still counts the post,
+    and the old verdict links, which post added after the body was written."""
+    links = dict(re.findall(r"\[(\d+)\]\((https?://[^)\s]*)\)", old or ""))
+    body = link_verdict(body, links) if links else body
     m = MARKER_RE.search(old or "")
     return f"{MARKER.format(m.group(1))}\n{norm(body)}" if m else body
 
@@ -338,6 +381,7 @@ class GitHub:
             "bodies": bodies,
             "files": self.file_counts(),
             "ref": f"#{self.number}",
+            "web_url": pr.get("html_url"),
         }
 
     def pr_files(self):
@@ -369,12 +413,12 @@ class GitHub:
     def existing(self):
         seen = set()
         for c in self.pages(f"repos/{{owner}}/{{repo}}/pulls/{self.number}/comments"):
-            seen.add((c["path"], c.get("line") or c.get("original_line"), norm(c["body"])))
+            seen.add((c["path"], c.get("line") or c.get("original_line"), same(c["body"])))
         for c in self.pages(f"repos/{{owner}}/{{repo}}/issues/{self.number}/comments"):
-            seen.add((None, None, norm(c["body"])))
+            seen.add((None, None, same(c["body"])))
         for r in self.pages(f"repos/{{owner}}/{{repo}}/pulls/{self.number}/reviews"):
             if r.get("body"):
-                seen.add((None, None, norm(r["body"])))
+                seen.add((None, None, same(r["body"])))
         return seen
 
     @staticmethod
@@ -412,6 +456,11 @@ class GitHub:
         return self.api("-X", "POST", f"repos/{{owner}}/{{repo}}/issues/{self.number}/comments",
                         body={"body": body})["id"]
 
+    @staticmethod
+    def link(ctx, cid, general):
+        """The comment's web link, for the summary's verdict line."""
+        return f"{ctx['web_url']}#{'issuecomment-' if general else 'discussion_r'}{cid}"
+
     def comment_url(self, cid, general):
         return f"repos/{{owner}}/{{repo}}/{'issues' if general else 'pulls'}/comments/{cid}"
 
@@ -447,6 +496,7 @@ class GitLab:
         self.project = quote(repo, safe="") if repo else ":fullpath"
         self.host = ["--hostname", host] if host else []
         self.mr = f"projects/{self.project}/merge_requests/{number}"
+        self.first_notes = {}  # discussion id -> its first note id, filled by post_review
 
     def api(self, *args, body=None):
         cmd = ["glab", "api", *self.host, *args]
@@ -495,6 +545,7 @@ class GitLab:
             "bodies": bodies,
             "files": self.file_counts(),
             "ref": f"!{self.number}",
+            "web_url": mr.get("web_url"),
             "diff_refs": mr.get("diff_refs"),
         }
 
@@ -525,7 +576,7 @@ class GitLab:
             for n in d.get("notes") or []:
                 pos = n.get("position") or {}
                 seen.add((pos.get("new_path"), pos.get("new_line") or pos.get("old_line"),
-                          norm(n.get("body"))))
+                          same(n.get("body"))))
         return seen
 
     SUMMARY = "general"
@@ -603,10 +654,16 @@ class GitLab:
             pos = first.get("position") or {}
             found[(pos.get("new_path"), pos.get("new_line") or pos.get("old_line"),
                    norm(first.get("body")))] = d["id"]
+            self.first_notes[d["id"]] = first.get("id")
         return None, [found.get((c["path"], c["anchor"][1], norm(c["body"]))) for c in comments]
 
     def post_general(self, ctx, body):
         return self.api("-X", "POST", f"{self.mr}/notes", body={"body": body})["id"]
+
+    def link(self, ctx, cid, general):
+        """The comment's web link, for the summary's verdict line. An inline id is a discussion id."""
+        nid = cid if general else self.first_notes.get(cid)
+        return nid and f"{ctx['web_url']}#note_{nid}"
 
     # An inline id is a discussion id; a general id is a note id.
     def note_id(self, cid, general):
@@ -834,7 +891,7 @@ def plan(c, seen, e, body):
             kind = "inline"
             anchor = (start, end, {"old_path": f["old_path"], "removed": removed,
                                    "old_line": None if removed else f["lines"][end]})
-    key = (e.path, anchor[1], norm(body)) if kind == "inline" else (None, None, norm(body))
+    key = (e.path, anchor[1], same(body)) if kind == "inline" else (None, None, same(body))
     if "existing" not in seen:
         seen["existing"] = c.existing()
     if key in seen["existing"]:
@@ -888,22 +945,51 @@ def post_batch(c, ctx, entries, plans, dry_run, approve=False):
             emit(i, dry(plans[i], "general"))
         return False
 
+    links = {}
+
+    def remember(i, nid, is_general):
+        n = item_number(plans[i]["body"])
+        url = n and nid and ctx.get("web_url") and c.link(ctx, nid, is_general)
+        if url:
+            links[n] = url
+
+    def linked(body):
+        new = link_verdict(body, links)
+        return new, len(set(re.findall(r"\[(\d+)\]\(", new)) - set(re.findall(r"\[(\d+)\]\(", body)))
+
     wrote = False
+    rid = None
     if review:
         rid, ids = c.post_review(ctx, [plans[i] for i in inline],
                                  plans[in_review]["body"] if in_review is not None else None,
                                  "APPROVE" if approve else "COMMENT")
         for i, nid in zip(inline, ids):
             emit(i, {"posted": "inline", "reason": None, "id": nid})
+            remember(i, nid, False)
         if in_review is not None:
             emit(in_review, {"posted": "review", "reason": None, "id": rid})
         wrote = True
     for i in general:
         if wrote:
             time.sleep(WRITE_PAUSE)
-        emit(i, {"posted": "general", "reason": plans[i]["reason"],
-                 "id": c.post_general(ctx, plans[i]["body"])})
+        body, count = linked(plans[i]["body"]) if i == summary else (plans[i]["body"], 0)
+        nid = c.post_general(ctx, body)
+        emit(i, {"posted": "general", "reason": plans[i]["reason"], "id": nid})
+        if count:
+            print(json.dumps({"linked": count}))
+        if i != summary:
+            remember(i, nid, True)
         wrote = True
+    if in_review is not None and links:
+        # The review's comment ids only exist once it's posted, so link the verdict by editing it.
+        body, count = linked(plans[in_review]["body"])
+        if count:
+            try:
+                c.edit_review(rid, body)
+            except Fail as e:  # the review landed; say the links didn't
+                print(json.dumps({"linked": "failed", "reason": str(e)}))
+            else:
+                print(json.dumps({"linked": count}))
     return wrote
 
 

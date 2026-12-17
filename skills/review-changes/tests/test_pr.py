@@ -36,6 +36,9 @@ post = "POST" in a
 query = next((x for x in a if x.startswith("query=")), "")
 if ep == "user":
     print(json.dumps({"login": "sam" if os.environ.get("FAKE_ME_IS_AUTHOR") else "me"}))
+elif "PUT" in a and os.environ.get("FAKE_PUT_FAILS"):
+    sys.stderr.write("HTTP 403: Forbidden\n")
+    sys.exit(1)
 elif ep == "graphql" and os.environ.get("FAKE_NO_GRAPHQL"):
     sys.stderr.write("HTTP 403: GitHub GraphQL is not available\n")
     sys.exit(1)
@@ -53,7 +56,8 @@ elif ep.endswith("/pulls/285"):
     print(json.dumps({"state": "open" if st == "OPEN" else "closed",
                       "merged_at": "2026-01-01T00:00:00Z" if st == "MERGED" else None,
                       "draft": False, "head": {"sha": "1a2b3c4d5e6f"}, "base": {"ref": "main"},
-                      "title": "Tabs", "body": "Closes #41", "user": {"login": "sam"}}))
+                      "title": "Tabs", "body": "Closes #41", "user": {"login": "sam"},
+                      "html_url": "https://github.com/o/r/pull/285"}))
 elif ep.endswith("/files"):
     print(json.dumps([[{"filename": "src/tabs.ts", "patch": os.environ["FAKE_PATCH"],
                         "additions": 2, "deletions": 1}]]))
@@ -125,7 +129,7 @@ elif ep.endswith("/discussions"):
             if "/draft_notes" in " ".join(l["argv"]) and "POST" in l["argv"] and l["body"]:
                 d = json.loads(l["body"])
                 print(json.dumps({"id": "disc-" + d["note"][-3:], "notes": [
-                    {"body": d["note"], "position": d["position"]}]}))
+                    {"id": 5000 + int(d["note"][-3:]), "body": d["note"], "position": d["position"]}]}))
 elif ep.endswith("/diffs"):
     print(json.dumps({"new_path": "src/tabs.ts", "old_path": "src/tabs.ts",
                       "diff": os.environ["FAKE_PATCH"]}))
@@ -147,10 +151,48 @@ else:
         reviewers = json.loads(body)["reviewer_ids"][:1 if os.environ.get("FAKE_ONE_REVIEWER") else None]
     print(json.dumps({"state": "opened", "sha": "1a2b3c4d5e6f", "target_branch": "main",
                       "title": "Tabs", "description": "",
+                      "web_url": "https://gitlab.example.com/g/app/-/merge_requests/482",
                       "author": {"username": "sam", "id": 7 if os.environ.get("FAKE_ME_IS_AUTHOR") else 3},
                       "reviewers": [{"id": r} for r in reviewers],
                       "diff_refs": {"base_sha": "b", "start_sha": "s", "head_sha": "1a2b3c4d5e6f"}}))
 '''
+
+
+LINKS = {"1": "https://h/1", "2": "https://h/2", "4": "https://h/4"}
+
+
+class LinkVerdict(unittest.TestCase):
+
+    def test_links_numbers_in_parentheses_not_counts(self):
+        body = "Change: x.\n\nNot ready: 4 issues (1, 2). 1 question (4). 2 nitpicks (5, 6).\n\nReviewed at 1a2b."
+        self.assertEqual(pr.link_verdict(body, LINKS),
+                         "Change: x.\n\nNot ready: 4 issues ([1](https://h/1), [2](https://h/2)). "
+                         "1 question ([4](https://h/4)). 2 nitpicks (5, 6).\n\nReviewed at 1a2b.")
+
+    def test_post_merge_list_and_range_ends(self):
+        self.assertEqual(pr.link_verdict("Post-merge follow-ups: 1-4. 1 nitpick (5).", LINKS),
+                         "Post-merge follow-ups: [1](https://h/1)-[4](https://h/4). 1 nitpick (5).")
+
+    def test_only_the_verdict_line(self):
+        body = "Change: retries (1, 2) times.\n\nReady once answered: 2, 4. 1 nitpick (1)."
+        self.assertEqual(pr.link_verdict(body, LINKS),
+                         "Change: retries (1, 2) times.\n\nReady once answered: [2](https://h/2), "
+                         "[4](https://h/4). 1 nitpick ([1](https://h/1)).")
+
+    def test_edit_keeps_verdict_links(self):
+        old = "<!-- review-changes: 1a2b3c4 -->\nNot ready: 2 issues ([1](https://h/1), [2](https://h/2))."
+        self.assertEqual(pr.keep_marker(old, "Not ready: 1 issue (2). (1 downgraded to a nitpick.)"),
+                         "<!-- review-changes: 1a2b3c4 -->\nNot ready: 1 issue ([2](https://h/2)). "
+                         "([1](https://h/1) downgraded to a nitpick.)")
+
+    def test_relinking_a_linked_verdict_changes_nothing(self):
+        url = "https://github.com/o/r/pull/2#discussion_r8"
+        body = f"Not ready: 1 issue ([2]({url}))."
+        self.assertEqual(pr.link_verdict(body, {"2": url}), body)
+
+    def test_duplicate_check_ignores_links(self):
+        self.assertEqual(pr.same("<!-- review-changes: 1a2b3c4 -->\nNot ready: 1 issue ([1](https://h/1))."),
+                         "Not ready: 1 issue (1).")
 
 
 class CommentableLines(unittest.TestCase):
@@ -378,10 +420,10 @@ class EndToEndGitHub(FakeGh):
             json.dump(bodies, fh)
         return path
 
-    def run_batch(self, path, *args):
+    def run_batch(self, path, *args, **env):
         p = subprocess.run([sys.executable, "-I", SCRIPT, "post", "285", "--batch", path, *args,
                             "--provider", "github"],
-                           env=self.env, capture_output=True, text=True, cwd=self.tmp.name)
+                           env={**self.env, **env}, capture_output=True, text=True, cwd=self.tmp.name)
         return p.returncode, [json.loads(l) for l in p.stdout.splitlines() if l.strip()], p.stderr
 
     def test_batch_posts_inline_general_and_skips_duplicate(self):
@@ -403,6 +445,39 @@ class EndToEndGitHub(FakeGh):
         self.assertEqual([(c["path"], c["line"]) for c in sent["comments"]], [("src/tabs.ts", 82)])
         self.assertTrue(sent["body"].startswith("<!-- review-changes: 1a2b3c4d5e6f -->\nsummary"))
         self.assertEqual(len(self.posted()), 2)  # the review, plus the outside-diff general comment
+
+    def test_batch_links_verdict_numbers_to_comments(self):
+        path = self.batch([
+            ("**1. issue (blocking): Clamp**", {"path": "src/tabs.ts", "line": "82"}),
+            ("**2. issue (blocking): Outside**", {"path": "src/tabs.ts", "line": "52"}),
+            ("Not ready: 2 issues (1, 2). 1 nitpick (3).", {}),
+        ])
+        code, out, err = self.run_batch(path, "--head", "1a2b3c4")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out[-1], {"linked": 2})
+        puts = [json.loads(l) for l in open(self.log) if '"PUT"' in l]
+        self.assertTrue(puts[0]["argv"][-3].endswith("/reviews/7001"))
+        self.assertEqual(json.loads(puts[0]["body"])["body"],
+                         "<!-- review-changes: 0f0f0f0 -->\nNot ready: 2 issues ("
+                         "[1](https://github.com/o/r/pull/285#discussion_r800), "
+                         "[2](https://github.com/o/r/pull/285#issuecomment-991)). 1 nitpick (3).")
+
+    def test_failed_verdict_edit_keeps_exit_0(self):
+        path = self.batch([
+            ("**1. issue (blocking): Clamp**", {"path": "src/tabs.ts", "line": "82"}),
+            ("Not ready: 1 issue (1).", {}),
+        ])
+        code, out, err = self.run_batch(path, "--head", "1a2b3c4", FAKE_PUT_FAILS="1")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out[-1]["linked"], "failed")
+        self.assertEqual([o["posted"] for o in out if "index" in o], ["inline", "review"])
+
+    def test_batch_with_no_numbered_findings_edits_nothing(self):
+        path = self.batch([("finding one", {"path": "src/tabs.ts", "line": "82"}), ("summary", {})])
+        code, out, err = self.run_batch(path, "--head", "1a2b3c4")
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("linked", out[-1])
+        self.assertFalse(any('"PUT"' in l for l in open(self.log)))
 
     def test_batch_dry_run_posts_nothing(self):
         path = self.batch([("finding one", {"path": "src/tabs.ts", "line": "82"}), ("summary", {})])
@@ -564,6 +639,30 @@ class BatchGitLab(unittest.TestCase):
         self.assertEqual(kinds, ["draft_notes", "draft_notes", "bulk_publish", "notes", "482"])
         self.assertEqual(json.loads(self.writes()[-1]["body"]), {"reviewer_ids": [5, 7]})
         self.assertEqual(out[-1], {"reviewer": "added"})
+
+    def test_summary_posts_with_linked_verdict(self):
+        code, out, err = self.run_batch([
+            ("**1. issue (blocking): Clamp**\n\nfinding 001", {"path": "src/tabs.ts", "line": "82"}),
+            ("Not ready: 1 issue (1).", {}),
+        ])
+        self.assertEqual(code, 0, err)
+        self.assertIn({"linked": 1}, out)
+        notes = [w for w in self.writes() if any(x.endswith("/notes") for x in w["argv"])]
+        self.assertEqual(json.loads(notes[0]["body"])["body"],
+                         "<!-- review-changes: 1a2b3c4d5e6f -->\nNot ready: 1 issue ("
+                         "[1](https://gitlab.example.com/g/app/-/merge_requests/482#note_5001)).")
+
+    def test_outside_diff_finding_links_its_general_note(self):
+        code, out, err = self.run_batch([
+            ("**2. issue (blocking): Outside**", {"path": "src/tabs.ts", "line": "52"}),
+            ("Not ready: 1 issue (2).", {}),
+        ])
+        self.assertEqual(code, 0, err)
+        self.assertIn({"linked": 1}, out)
+        notes = [w for w in self.writes() if any(x.endswith("/notes") for x in w["argv"])]
+        self.assertEqual(json.loads(notes[-1]["body"])["body"],
+                         "<!-- review-changes: 1a2b3c4d5e6f -->\nNot ready: 1 issue ("
+                         "[2](https://gitlab.example.com/g/app/-/merge_requests/482#note_9100)).")
 
     def test_own_mr_adds_no_reviewer(self):
         code, out, err = self.run_batch([("finding 001", {"path": "src/tabs.ts", "line": "82"})],
