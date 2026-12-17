@@ -6,6 +6,7 @@ Covers Rust projects with a `Cargo.lock`. Headings match the italic names in `SK
 
 - Cargo 1.62: `cargo add`. 1.66: `cargo remove`. 1.82: `cargo info`.
 - Cargo 1.84: MSRV-aware resolver (`resolver = "3"`, default on edition 2024). See _Release age_.
+- Cargo 1.100: `registry.global-min-publish-age`. See _Release age_.
 
 Check `cargo --version`, and `rust-version` in `Cargo.toml` and `rust-toolchain.toml` if set. `cargo audit` is a separate install; ask first: `cargo install cargo-audit --locked`.
 
@@ -61,7 +62,7 @@ cargo add <parent>@<version>                   # upgrade a direct dependency (ad
 cargo remove <parent>                          # remove a direct dependency
 ```
 
-If `cargo update -p <pkg>` says `Locking 0 packages`, a requirement excludes the fix (`--verbose` names what's held back). Move to upgrading the parent. If it prints `(available: v<x>, requires Rust <y>)`, see _Release age_.
+If `cargo update -p <pkg>` says `Locking 0 packages`, run `cargo update -p <pkg> --precise <fixed> --dry-run` to see why. `candidate versions found which didn't match` means a requirement excludes the fix: move to upgrading the parent. `is too new` or `requires Rust <y>` is a hold: see _Release age_.
 
 An exact pin in the repo's own `Cargo.toml` (`= "1.2.3"`) blocks the update like a parent pin does. Relax it to a caret requirement at or above the fix.
 
@@ -111,4 +112,4 @@ Record the same note in the scanner's dismissal.
 
 ## Release age
 
-Cargo has no release-age delay. The MSRV-aware resolver plays the same role in practice: with `resolver = "3"` (or `incompatible-rust-versions = "fallback"` under `[resolver]` in `.cargo/config.toml`), `cargo update` skips releases whose `rust-version` is newer than the package's, and prints `(available: v<x>, requires Rust <y>)`. Report it to the user: the fix needs an MSRV bump, which is a decision like a major upgrade. Don't raise `rust-version` or pass `--ignore-rust-version` unless they ask.
+Cargo 1.100+ has an opt-in delay, `registry.global-min-publish-age` in `.cargo/config.toml`. A fix published inside that window won't resolve: tell the user and don't bypass it unless they ask. Older Cargo has no delay. The MSRV-aware resolver can also hold a fix back: with `resolver = "3"` (or `incompatible-rust-versions = "fallback"` under `[resolver]` in `.cargo/config.toml`), `cargo update` skips releases whose `rust-version` is newer than the package's, and prints `(available: v<x>, requires Rust <y>)`. Report it to the user: the fix needs an MSRV bump, which is a decision like a major upgrade. Don't raise `rust-version` or pass `--ignore-rust-version` unless they ask.

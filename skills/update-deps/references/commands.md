@@ -85,7 +85,23 @@ For pip-tools (`requirements.in`), run `uvx pip-compile --upgrade-package <pkg> 
 
 ## Cargo
 
-**Release age.** Cargo has none. The MSRV-aware resolver (`resolver = "3"`) skips releases that need a newer Rust and prints `(available: v<x>, requires Rust <y>)`. Treat it like a release-age hold: report it and don't raise `rust-version` unless asked.
+**Release age.** `registry.global-min-publish-age` and `registries.<name>.min-publish-age` in `.cargo/config.toml`, on Cargo 1.100+. Off by default. Cargo enforces them when it resolves. When the repo's release age comes from elsewhere or is stricter, set it on every Cargo command, since `cargo upgrade` and builds resolve too:
+
+```sh
+CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE="<days> days" cargo <command>
+```
+
+`cargo upgrade` ignores it when picking a version, so name one that clears it: `cargo upgrade -p <pkg>@<version>`. If a build then says a version `is too new`, lower the requirement; don't set `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow`.
+
+The setting alone isn't enough: Cargo before 1.100 ignores it, often silently, and the repo's own `registries.<name>.min-publish-age` or `resolver.incompatible-publish-age = "allow"` overrides it. So whenever there's a release age, on any Cargo version, save the original `Cargo.lock` outside the working tree before updating, and run this check on the proposed lockfile before installing or testing it:
+
+```sh
+python3 <skill-dir>/scripts/check_cargo_age.py <original-lockfile> Cargo.lock --minutes <minutes>
+```
+
+The check needs Python 3.11+ and Cargo's local crates.io sparse index. It checks each new package version, including transitives, and prints when held releases clear in UTC. A nonzero exit blocks the proposed lockfile. For a fresh release, use `cargo update -p <crate>@<current> --precise <eligible>` in the proposed tree or leave the parent update out. Recheck against the original after each resolution. If the index lacks a publication date or a source is outside crates.io, verify its date at the source before accepting it.
+
+**Rust version.** The MSRV-aware resolver (`resolver = "3"`) skips releases that need a newer Rust and prints `(available: v<x>, requires Rust <y>)`. Treat it like a release-age hold: report it and don't raise `rust-version` unless asked.
 
 **Outdated.**
 

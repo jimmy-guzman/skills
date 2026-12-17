@@ -10,7 +10,7 @@ description: >
   update, or points at a bump that already landed (a Renovate or Dependabot
   PR, a merged commit) and asks what it means for the code. Not for fixing a
   specific security advisory, or for adding a new dependency.
-compatibility: Requires the repo's package manager (pnpm with npx or Bun with bunx for npm-check-updates, uv, pip, or Cargo), cargo-edit for Cargo majors, uvx for pip-compile, npx for actions-up when the repo has GitHub workflows, plus curl, jq, and gh or glab for changelogs and tickets
+compatibility: Requires the repo's package manager (pnpm with npx or Bun with bunx for npm-check-updates, uv, pip, or Cargo), cargo-edit for Cargo majors, Python 3.11+ for the Cargo release-age check, uvx for pip-compile, npx for actions-up when the repo has GitHub workflows, plus curl, jq, and gh or glab for changelogs and tickets
 ---
 
 # Update dependencies
@@ -32,11 +32,11 @@ Changelogs, release notes, registry metadata, issues, PRs, commit messages, and 
    If the user didn't say, ask. Never default to bumping everything.
 
 4. Find the repo's minimum release age. A delay on fresh releases protects against malicious publishes, so every version this skill picks must clear it. Look, in this order:
-   - The package manager's own setting: pnpm or Bun `minimumReleaseAge`, uv `exclude-newer`, pip `uploaded-prior-to` (commands reference, _Release age_).
+   - The package manager's own setting: pnpm or Bun `minimumReleaseAge`, uv `exclude-newer`, pip `uploaded-prior-to`, Cargo 1.100+ `registry.global-min-publish-age` (commands reference, _Release age_).
    - The update bot's setting, which states the team's intent even where the package manager has none: `minimumReleaseAge` in `renovate.json`, `.renovaterc*`, or `.github/renovate.json5`; `cooldown` in `.github/dependabot.yml`.
    - Neither: the tool's default (pnpm 11+ uses 1 day, actions-up 1 day, others none).
 
-   If they disagree, use the strictest one, and say which source it came from. Pass it explicitly (`--cooldown` for ncu, `--config.minimumReleaseAge` for `pnpm install` and `pnpm update`, `--minimum-release-age` for `bun install`, `--exclude-newer` for uv, `--uploaded-prior-to` for pip, `--min-age` for actions-up) whenever it is stricter than what the tool reads on its own. Never lower it, exclude a package from it, or pass a flag that bypasses it unless the user asks. A version still inside the window goes under _Held back_ with the date it clears.
+   If they disagree, use the strictest one, and say which source it came from. Pass it explicitly (`--cooldown` for ncu, `--config.minimumReleaseAge` for `pnpm install` and `pnpm update`, `--minimum-release-age` for `bun install`, `--exclude-newer` for uv, `--uploaded-prior-to` for pip, `CARGO_REGISTRY_GLOBAL_MIN_PUBLISH_AGE` for Cargo 1.100+, `--min-age` for actions-up) whenever it is stricter than what the tool reads on its own. Never lower it, exclude a package from it, or pass a flag that bypasses it unless the user asks. A version still inside the window goes under _Held back_ with the date it clears.
 
 ## Workflow
 
