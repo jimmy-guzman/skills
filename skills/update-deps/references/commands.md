@@ -43,6 +43,8 @@ pnpm update -r --no-save <pkg>                                                # 
 
 When the repo's release age is stricter than pnpm's own, run every `pnpm install` and `pnpm update` here with `--config.minimumReleaseAge=<minutes>`. ncu writes a caret range, and a plain install resolves it to a version still inside the window. pnpm 11.1.3+ fails if the lockfile already holds a version inside the window; older versions can install it silently. Report that version and ask; don't rebuild the lockfile.
 
+Run `pnpm peers check` before the bump and again before bisecting (pnpm 11+; on older versions, read the peer warnings from `pnpm install`). Compare the two, and check each candidate's peer ranges. Test packages that require each other together. Use the one-at-a-time command below only for independent updates.
+
 Bisecting a broken batch: `npx npm-check-updates@23 --target semver --doctor -u --doctorInstall "pnpm install" --doctorTest "<repo test command>"`. It bumps and tests one package at a time and keeps only the ones that pass.
 
 Catalogs (`catalog:` in `pnpm-workspace.yaml`): check that ncu updated the catalog entry, not the per-package specifier.
