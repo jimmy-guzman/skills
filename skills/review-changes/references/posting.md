@@ -8,6 +8,7 @@ Every command here uses `scripts/pr.py` in this skill's directory. Resolve it to
 
 - Before the first post
 - Post each finding
+  - Post-merge
 - Fix or remove a posted comment
 - Approve
 - Downgrade or dismiss a posted finding
@@ -17,7 +18,7 @@ Every command here uses `scripts/pr.py` in this skill's directory. Resolve it to
 - Post only through `scripts/pr.py`. When it refuses, never edit it and never post another way (a connector, an MCP tool, a raw API call). Say why it refused and offer what the refusal allows.
 - Posting writes to a shared system. If the agent is in a read-only or planning mode, ask the user to leave it first.
 - Use the head SHA from the preflight `state` call. Pass it as `--head` on every post. The script exits 3 when the PR has moved since the review. Then stop, say so, and offer to re-review the new head.
-- The script exits 4 for a closed or merged PR. Offer, in this order: post anyway, which still notifies the author; an issue with the findings, filed by whatever files issues in this session; a follow-up change in Apply mode, if the code is the user's; or drop them. Post anyway only on an explicit yes, by rerunning with `--allow-closed`, and say in the summary comment that these are post-merge follow-ups. A draft is fine when the user asked.
+- The script exits 4 for a closed or merged PR. Offer, in this order: post anyway, which still notifies the author; an issue with the findings, filed by whatever files issues in this session; a follow-up change in Apply mode, if the code is the user's; or drop them. Post anyway only on an explicit yes, by rerunning with `--allow-closed`, and shape the posts as in Post-merge below. A draft is fine when the user asked.
 - Re-check every `file:line` at the head: write the findings to a temp file and run `python3 <skill-dir>/scripts/check_quotes.py --rev <head> --base <base> <file>` as in §4, with ids matching the report's numbers. Hunks drift under rebase, and the file at head wins. Fix a `moved` line before posting. Don't post a `missing` one.
 - Post the numbered findings inline except nitpicks and pre-existing ones. Nitpicks go in the summary (below), so a non-blocking comment never opens a thread the author must resolve. Pre-existing items post as one general comment unless the user said "no awareness". Left-out items (judgment calls, unverified, refuted) stay off the PR unless the user names them.
 
@@ -72,11 +73,11 @@ On GitLab, exit 7 means the user already has unpublished draft notes on the MR, 
 - A retry is safe: an identical comment at the same spot comes back as `"posted": "skipped"`.
 - `--dry-run` prints what would be posted without posting it. Use it when the user wants to see the comments first.
 - `pr.py post` starts every post, finding or summary, with `<!-- review-changes: <head_sha> -->`; don't write it in the body. The next preflight reads it to spot "already reviewed at this SHA", so a run that posts findings without a summary still counts.
-- Post the summary comment unless the user said "no summary" (or otherwise declined it) in the §5 ask.
+- Post the summary comment unless the user said "no summary". Posting only some findings ("only blocking", "post 1-3") still posts the summary, with the verdict recounted over what was posted. On a closed or merged PR, the summary always posts, even after "no summary" (see Post-merge below).
 
 The pre-existing items are one entry with no `path` or `line`, after the findings and before the summary. Its body starts `**Not from this PR, for awareness**`, then each item shaped like a finding, titled `**5. issue (non-blocking, pre-existing): …**`, with no `Recommended:` line. It doesn't count toward the summary's verdict. When the user declined the summary, the awareness entry is the batch's last entry with no path, and `pr.py` treats it as the summary: on GitHub it posts as the review body (`posted: review`). Report it as the awareness comment, not as a summary.
 
-Unless the user declined it, the summary is the batch's last entry, with no `path` or `line`. The body, in order: the report's `Change:` line as written; the verdict, recounted over the posted findings, with nitpick numbers added (`2 nitpicks (4, 5).`); `Reviewed at <short sha> against <sources>.`; then, when there are nitpicks, one collapsed `<details>` block holding each, shaped like an inline finding. Leave out the `Scope:` line, the Standards and Spec footer, the `Left out:` line, and the agent handoff line. A post-merge batch (`--allow-closed`) adds a line after `Reviewed at` saying these are post-merge follow-ups. Put a blank line between parts, as in the findings, and keep the blank lines after `<summary>` and before `</details>`: without them neither host renders markdown inside the block.
+Unless the user declined it, the summary is the batch's last entry, with no `path` or `line`. The body, in order: the report's `Change:` line as written; the verdict, recounted over the posted findings, with nitpick numbers added (`2 nitpicks (4, 5).`); `Reviewed at <short sha> against <sources>.`; then, when there are nitpicks, one collapsed `<details>` block holding each, shaped like an inline finding. Leave out the `Scope:` line, the Standards and Spec footer, the `Left out:` line, and the agent handoff line. Put a blank line between parts, as in the findings, and keep the blank lines after `<summary>` and before `</details>`: without them neither host renders markdown inside the block.
 
 `````markdown
 Change: Closing a tab now picks a neighbour instead of leaving none active, and each tab remembers its caret so switching back restores it. Both live in the tabs store, with the caret as a new field on TabState.
@@ -107,6 +108,14 @@ Every other function in `tabs.ts` uses `index`.
 
 </details>
 `````
+
+### Post-merge
+
+A batch posted with `--allow-closed` goes to a PR that can no longer be blocked, so drop the open-PR wording:
+
+- Issues, suggestions, and questions take `follow-up` in place of `blocking`: `**1. issue (follow-up): …**`, `**2. suggestion (follow-up, yagni): …**`, `**3. question (follow-up): …**`. Nitpicks and pre-existing items keep their decorations.
+- The summary always posts, so the post-merge context is never lost. Its verdict line becomes `Post-merge follow-ups:` and the numbers posted, with nitpicks as usual: `Post-merge follow-ups: 1-3. 2 nitpicks (4, 5).` Write `merged` or `closed` to match the PR: `Reviewed at 1a2b3c4 against AGENTS.md and issue #41, after the PR merged.`
+- No `--approve`.
 
 When the user declined the summary, the nitpicks still post, as one general entry after the awareness one, starting `**Nitpicks, non-blocking**` with the same items and no `<details>`. Being the batch's last entry with no path, `pr.py` treats it as the summary, as it does the awareness entry. Report it as the nitpicks comment.
 

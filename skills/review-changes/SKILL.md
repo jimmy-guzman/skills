@@ -151,7 +151,7 @@ Labels follow [Conventional Comments](https://conventionalcomments.org): each ti
 - `issue`: wrong behavior, or a broken written rule, that names a concrete cost: a rule it breaks, a branch no test covers, code that must change together with other code, or a trap at a `file:line`.
 - `question`: a finding with a `source_fix`. The code and a spec or doc disagree, and the source may be the side that's wrong, so the user picks. A question that merged with a Bugs or rule finding on the same lines isn't one: that finding stands on its own evidence. Nor is one the verifier settled (`settles` set): it takes the winning side as its fix (`fix` for `code`, `source_fix` for `source`) and the label its severity and `sees` pick, with the deciding line in `Evidence:`.
 - `suggestion (<tag>)`: a cut that names a concrete cost, with its tag as the decoration: `suggestion (yagni)`. A cut that is only taste is a `nitpick (<tag>)`.
-- `nitpick`: a Minor finding whose `sees` (or `does`, if `sees` is empty) names no effect a user hits today: a cosmetic fix (naming, comment-only, typo), a trigger only reachable in a hypothetical or future config, or taste with no concrete cost.
+- `nitpick`: a Minor finding that is taste or a cosmetic fix (naming, comment-only, typo) with no concrete cost, as Conventional Comments defines it: a preference. Also a Minor finding whose trigger is reachable only in a config nothing plans: when a ticket, plan, or spec source plans that config, it is an `issue`. When a finding fits both `issue` and `nitpick`, it is an `issue`.
 - Pre-existing: a finding with `outside` true. The change didn't cause it. It keeps its label and goes in the Pre-existing group, whose heading says so; posted comments, which have no headings, add a `pre-existing` decoration (references/posting.md).
 
 Four groups, in this order:
@@ -269,7 +269,13 @@ Don't trim the report. When it runs past eight numbered items, add this above th
 This is long. Anything to cut? For example "drop non-blocking", "drop pre-existing", or numbers.
 ```
 
-In Suggest mode, for a PR, rerun `scripts/pr.py state`, then add one line after the report, outside it, so the report still hands off clean: `Post these to <ref>, plus a summary comment? Say "post", or name the numbers. Say "no summary" to post only the findings.` With nitpicks, add `Nitpicks post inside the summary, not as threads.` With pre-existing items, add `Pre-existing items post as one general comment for awareness; say "no awareness" to skip it.` With questions, add `Questions post as questions for the author.` With a two-sided one, add `Answer one first ("2a") to post only that side.` When the verdict is `Ready.` and the PR isn't the user's own (`author` from `state`), add `Say "approve" to post and approve, or "approve only" to approve with just the summary.` Say if the PR merged or closed during the review, and if a read-only or planning mode must be turned off first. Then wait.
+In Suggest mode, for a PR, rerun `scripts/pr.py state`, then add one line after the report, outside it, so the report still hands off clean. The line states what `state` returned, so it can't be written without running it:
+
+- Open at the reviewed head: `Post these to <ref> (open at <short head_sha>), plus a summary comment? Say "post", or name the numbers. Say "no summary" to post only the findings.` Then the additions below.
+- Open, but the head moved: `<ref> moved to <short head_sha> since the review. Re-review the new head first?` Offer nothing to post.
+- Merged or closed: `<ref> merged during the review.` (or `closed`), then offer, in this order: post anyway as post-merge follow-ups (references/posting.md, Post-merge), file an issue with the findings, a follow-up change in Apply mode if the code is the user's, or drop them. Leave out "no summary": a post-merge batch always posts its summary.
+
+Additions to the open line: With nitpicks, add `Nitpicks post inside the summary, not as threads.` With pre-existing items, add `Pre-existing items post as one general comment for awareness; say "no awareness" to skip it.` With questions, add `Questions post as questions for the author.` With a two-sided one, add `Answer one first ("2a") to post only that side.` When the verdict is `Ready.` and the PR isn't the user's own (`author` from `state`), add `Say "approve" to post and approve, or "approve only" to approve with just the summary.` Say if a read-only or planning mode must be turned off first. Then wait.
 
 Then stop. Don't edit anything yet.
 
