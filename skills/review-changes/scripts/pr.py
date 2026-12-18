@@ -41,6 +41,8 @@ state prints one JSON object:
 GitHub's REST API has no resolved flag, so resolved comes from GraphQL. Where
 GraphQL is blocked, state still works: each anchor's resolved is null and
 threads.unknown counts them. resolve needs GraphQL and fails where it's blocked.
+Each anchor's mine is true when you started the thread, so a re-review
+resolves only its own; it's null when the user lookup fails.
 On GitLab, an anchor is outdated when its diff position was taken at a head
 other than the MR's current one. Each anchor's id is the one reply and
 resolve take: the thread's first comment id on GitHub, the discussion id on
@@ -344,7 +346,7 @@ class GitHub:
                 return out
             after = ["-f", f"after={page['pageInfo']['endCursor']}"]
 
-    def state(self):
+    def state(self, me=None):
         base = "repos/{owner}/{repo}"
         pr = self.api(f"{base}/pulls/{self.number}")
         try:
@@ -362,6 +364,7 @@ class GitHub:
             c, t = notes[0], match(known, notes)
             anchors.append({
                 "id": c["id"],
+                "mine": None if me is None else (c.get("user") or {}).get("login") == me,
                 "path": c["path"],
                 "line": c.get("line") or c.get("original_line"),
                 # None when GraphQL is unavailable: unknown, not open.
@@ -400,6 +403,13 @@ class GitHub:
                  "deletions": f.get("deletions", 0)} for f in self.pr_files()]
 
     SUMMARY = "review"
+
+    def me(self):
+        """The poster's login, or None when the user call fails."""
+        try:
+            return (self.api("user") or {}).get("login")
+        except Fail:
+            return None
 
     def is_author(self, ctx):
         return self.api("user")["login"] == ctx["author"]
@@ -512,7 +522,7 @@ class GitLab:
     def mr_object(self):
         return self.api(self.mr)
 
-    def state(self):
+    def state(self, me=None):
         mr = self.mr_object()
         discussions = self.pages(f"{self.mr}/discussions")
         anchors, bodies = [], []
@@ -525,6 +535,7 @@ class GitLab:
             pos = first.get("position") or {}
             anchors.append({
                 "id": d["id"],
+                "mine": None if me is None else (first.get("author") or {}).get("id") == me,
                 "path": pos.get("new_path") or pos.get("old_path"),
                 "line": pos.get("new_line") or pos.get("old_line"),
                 "resolved": bool(first.get("resolved")),
@@ -580,6 +591,13 @@ class GitLab:
         return seen
 
     SUMMARY = "general"
+
+    def me(self):
+        """The poster's user id, or None when the user call fails."""
+        try:
+            return (self.api("user") or {}).get("id")
+        except Fail:
+            return None
 
     def is_author(self, ctx):
         return self.api("user")["id"] == ctx.get("author_id")
@@ -733,7 +751,7 @@ def last_number(bodies):
 
 def cmd_state(args):
     c, provider = client(args)
-    s = c.state()
+    s = c.state(me=c.me())
     marks = review_marks(s["bodies"])
     reviewed = sorted({m for _, m in marks})
     head = s["head_sha"]
@@ -997,7 +1015,9 @@ def cmd_followup(args):
     cmd = args.command
     if not args.comment:
         raise Fail(2, f"{cmd} needs --comment")
-    if args.review and (args.general or cmd != "edit"):
+    if args.review and args.general:
+        raise Fail(2, "--review and --general are exclusive: pass the one post printed")
+    if args.review and cmd != "edit":
         raise Fail(2, "--review works with edit only: a submitted review can't be deleted, "
                       "replied to, or resolved")
     body = read_body(args) if cmd in ("edit", "reply") else None

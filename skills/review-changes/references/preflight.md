@@ -22,7 +22,7 @@ When `threads.unknown` is above zero, say that many threads may be open or resol
 
 ## Thread check
 
-Used by Novel only and Re-review. Before the verdict, check each open thread against the new head. A thread blocks only when the head still has the problem it names and it was raised against this change. Add the blocking ones to the verdict line, as in `Not ready: 1 issue (2), 2 open threads.` The rest don't count toward the verdict. List each one under the verdict, one line per thread: `fixed at <short sha>: <file:line>, can be resolved`, `still open: <file:line>`, or `not from this change`.
+Used by Novel only and Re-review. Before the verdict, check each open thread against the new head. A thread blocks only when the head still has the problem it names and it was raised against this change. Add the blocking ones to the verdict line, as in `Not ready: 1 issue (2), 2 open threads.` The rest don't count toward the verdict. List each one under the verdict, one line per thread: `fixed at <short sha>: <file:line>, resolves on post` when the anchor's `mine` is true, `fixed at <short sha>: <file:line>, not yours` when it's false or null, `still open: <file:line>`, or `not from this change`. Only the `resolves on post` ones get resolved, and only when the findings post (references/posting.md, Resolve fixed threads): someone else's thread is theirs to close. When `mine` is null on every anchor, the user lookup failed: say so once, and resolve nothing.
 
 ## Re-review
 

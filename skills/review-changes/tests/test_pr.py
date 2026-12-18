@@ -34,7 +34,10 @@ with open(os.environ["FAKE_LOG"], "a") as fh:
 ep = next(x for x in a if x.startswith("repos/") or x in ("graphql", "user"))
 post = "POST" in a
 query = next((x for x in a if x.startswith("query=")), "")
-if ep == "user":
+if ep == "user" and os.environ.get("FAKE_NO_USER"):
+    sys.stderr.write("HTTP 403: Resource not accessible by integration\n")
+    sys.exit(1)
+elif ep == "user":
     print(json.dumps({"login": "sam" if os.environ.get("FAKE_ME_IS_AUTHOR") else "me"}))
 elif "PUT" in a and os.environ.get("FAKE_PUT_FAILS"):
     sys.stderr.write("HTTP 403: Forbidden\n")
@@ -73,7 +76,7 @@ elif "/reviews/" in ep and ep.endswith("/comments"):
     print(json.dumps([[{"id": 800 + i, "path": c["path"], "body": c["body"]}
                        for i, c in enumerate(made)]]))
 elif ep.endswith("/comments") and not post and "/pulls/" in ep:
-    print(json.dumps([[{"id": 991, "path": "src/tabs.ts", "line": 83,
+    print(json.dumps([[{"id": 991, "path": "src/tabs.ts", "line": 83, "user": {"login": "me"},
                         "created_at": "2026-01-01T00:00:00Z",
                         "body": "<!-- review-changes: 1a2b3c4 -->\nsame body"},
                        {"id": 992, "in_reply_to_id": 991, "path": "src/tabs.ts", "line": 83,
@@ -320,6 +323,15 @@ class EndToEndGitHub(FakeGh):
         self.assertEqual(sorted(a["path"] for a in out["threads"]["anchors"]),
                          ["src/file.ts", "src/gone.ts", "src/tabs.ts"])
         self.assertFalse(anchors["src/file.ts"]["outdated"])
+        # Only the thread the poster started is theirs to resolve.
+        self.assertEqual({p: a["mine"] for p, a in anchors.items()},
+                         {"src/tabs.ts": True, "src/gone.ts": False, "src/file.ts": False})
+
+    def test_state_mine_unknown_without_user(self):
+        # An app or Actions token has no user: state still works, ownership unknown.
+        code, out, err = self.run_pr("state", "285", FAKE_EXTRA="1", FAKE_NO_USER="1")
+        self.assertEqual(code, 0, err)
+        self.assertEqual([a["mine"] for a in out["threads"]["anchors"]], [None, None, None])
 
     def test_resolve_non_numeric_comment_exits_6(self):
         code, _, err = self.run_pr("resolve", "285", "--comment", "PRRT_991")
@@ -498,6 +510,12 @@ class EndToEndGitHub(FakeGh):
         code, _, err = self.run_pr("delete", "285", "--comment", "7001", "--review")
         self.assertEqual(code, 2)
         self.assertIn("can't be deleted", err)
+
+    def test_review_and_general_are_exclusive(self):
+        code, _, err = self.run_pr("edit", "285", "--comment", "7001", "--review", "--general",
+                                   "--body-file", self.body)
+        self.assertEqual(code, 2)
+        self.assertIn("exclusive", err)
 
     def test_batch_head_moved_posts_nothing(self):
         path = self.batch([("a", {}), ("b", {})])
@@ -842,6 +860,24 @@ class StateGitLab(unittest.TestCase):
         c.api = lambda *a, body=None: {"state": "opened", "sha": "cur", "target_branch": "main",
                                        "title": "t"}
         self.assertEqual(pr.review_marks(c.state()["bodies"])[-1][1], "aaaaaaa")
+
+    def test_mine_compares_first_note_author(self):
+        c = pr.GitLab(None, None, 482)
+        c.pages = lambda ep: [] if ep.endswith("/diffs") else [
+            {"id": "d1", "notes": [{"resolvable": True, "body": "a", "author": {"id": 7}},
+                                   {"resolvable": True, "body": "reply", "author": {"id": 3}}]},
+            {"id": "d2", "notes": [{"resolvable": True, "body": "b", "author": {"id": 3}}]},
+        ]
+        mr = {"state": "opened", "sha": "cur", "target_branch": "main", "title": "t"}
+        c.api = lambda *a, body=None: {"id": 7} if a == ("user",) else mr
+        self.assertEqual([a["mine"] for a in c.state(me=c.me())["anchors"]], [True, False])
+
+        def no_user(*a, body=None):
+            if a == ("user",):
+                raise pr.Fail(5, "403")
+            return mr
+        c.api = no_user
+        self.assertEqual([a["mine"] for a in c.state(me=c.me())["anchors"]], [None, None])
 
 
 class FollowUpGitHub(FakeGh):

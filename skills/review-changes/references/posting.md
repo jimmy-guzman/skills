@@ -9,8 +9,9 @@ Every command here uses `scripts/pr.py` in this skill's directory. Resolve it to
 - Before the first post
 - Post each finding
   - Post-merge
-- Fix or remove a posted comment
+- Resolve fixed threads
 - Approve
+- Fix or remove a posted comment
 - Downgrade or dismiss a posted finding
 
 ## Before the first post
@@ -77,7 +78,7 @@ On GitLab, exit 7 means the user already has unpublished draft notes on the MR, 
 
 The pre-existing items are one entry with no `path` or `line`, after the findings and before the summary. Its body starts `**Not from this PR, for awareness**`, then each item shaped like a finding, titled `**5. issue (non-blocking, pre-existing): …**`, with no `Recommended:` line. It doesn't count toward the summary's verdict. When the user declined the summary, the awareness entry is the batch's last entry with no path, and `pr.py` treats it as the summary: on GitHub it posts as the review body (`posted: review`). Report it as the awareness comment, not as a summary.
 
-Unless the user declined it, the summary is the batch's last entry, with no `path` or `line`. The body, in order: the report's `Change:` line as written; the verdict, recounted over the posted findings, with nitpick numbers added (`2 nitpicks (4, 5).`); `Reviewed at <short sha> against <sources>.`; then, when there are nitpicks, one collapsed `<details>` block holding each, shaped like an inline finding. Leave out the `Scope:` line, the Standards and Spec footer, the `Left out:` line, and the agent handoff line. Write the verdict's numbers plain: `pr.py` links each posted finding's number to its comment, before the summary posts on GitLab and by editing the review body right after on GitHub, and prints `{"linked": N}`. On `{"linked": "failed"}` the summary still landed with plain numbers; leave it. Put a blank line between parts, as in the findings, and keep the blank lines after `<summary>` and before `</details>`: without them neither host renders markdown inside the block.
+Unless the user declined it, the summary is the batch's last entry, with no `path` or `line`. The body, in order: the report's `Change:` line as written; the verdict, recounted over the posted findings, with nitpick numbers added (`2 nitpicks (4, 5).`); the resolved-threads line, when any will be resolved (Resolve fixed threads, below); `Reviewed at <short sha> against <sources>.`; then, when there are nitpicks, one collapsed `<details>` block holding each, shaped like an inline finding. Leave out the `Scope:` line, the Standards and Spec footer, the `Left out:` line, and the agent handoff line. Write the verdict's numbers plain: `pr.py` links each posted finding's number to its comment, before the summary posts on GitLab and by editing the review body right after on GitHub, and prints `{"linked": N}`. On `{"linked": "failed"}` the summary still landed with plain numbers; leave it. Put a blank line between parts, as in the findings, and keep the blank lines after `<summary>` and before `</details>`: without them neither host renders markdown inside the block.
 
 `````markdown
 Change: Closing a tab now picks a neighbour instead of leaving none active, and each tab remembers its caret so switching back restores it. Both live in the tabs store, with the caret as a new field on TabState.
@@ -125,6 +126,8 @@ Then report what landed in one block:
 Posted 6 to #285: 3 inline, 1 general (src/find.ts:52 is outside the diff), plus the summary with 2 nitpicks.
 ```
 
+With threads resolved (below), end the line with `Resolved 2 fixed threads.`, and name any that failed: `Resolved 1 of 2 fixed threads (src/tabs.ts:88: <reason>).`
+
 On GitLab, append the reviewer result when it isn't `already` or `author`: `Posted 3 to !482: 3 inline, plus the summary. Added you as a reviewer.`
 
 When the user declined the summary:
@@ -132,6 +135,17 @@ When the user declined the summary:
 ```text
 Posted 3 to #285: 3 inline (no summary posted).
 ```
+
+## Resolve fixed threads
+
+When the Thread check ran (a re-review, or Novel only), posting also closes the threads it marked `resolves on post`: ones the user started that the new head fixes. That's the reviewer's half of the loop, so it's the default; the user shouldn't have to ask twice. Skip it only on "no resolve"; posting some numbers ("post 1-3") still resolves them. Never resolve a thread marked `not yours`, `still open`, or `not from this change`, nor one whose `resolved` is null: the host didn't say it's open.
+
+After the batch posts (it checks the head, so a moved PR stops here with nothing resolved), for each one, in order:
+
+1. Reply with where it was fixed: `Fixed in <short sha>.`, written to a temp file, via `pr.py reply <pr> --comment <id> --body-file <tmp>`, plus `--allow-closed` when the batch used it.
+2. `pr.py resolve <pr> --comment <id>`. Skip it when the reply failed, and report the thread as not resolved.
+
+`<id>` is the anchor's `id` from `state`, with no `--general`. A failed reply or resolve doesn't undo the posts; report it and go on. The summary's verdict already leaves fixed threads out; add one line after it counting them: `Resolved <N> threads fixed at <short head_sha>.` When any thread fails to resolve, patch that line with `pr.py edit <pr> --comment <summary-id> --review --body-file <tmp>` (`--general` in place of `--review` when `post` said `general`, plus `--allow-closed` when the batch used it), changing only that line: recount it, or drop it when none resolved.
 
 ## Approve
 

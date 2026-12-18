@@ -209,7 +209,10 @@ isn't held up by non-blocking comments. Every comment carries a
 `<!-- review-changes: <head_sha> -->` marker. The next run's preflight reads the
 newest marker, with or without a summary: at the current head it asks before
 reviewing again; at an older head it reviews only the delta since then, plus
-a Bugs pass on the full PR for Critical and Major issues. `edit`, `delete`,
+a Bugs pass on the full PR for Critical and Major issues. On a re-review, or
+a review that skips findings already in open threads, posting then replies
+`Fixed in <sha>` on each fixed thread the user started and resolves it,
+unless they say "no resolve"; threads others started stay open. `edit`, `delete`,
 `reply`, and `resolve` fix or dismiss a posted finding later. On a `Ready.`
 verdict the skill also offers to approve: `--approve` on the same batch call
 submits a GitHub APPROVE review or approves the GitLab MR pinned to the
