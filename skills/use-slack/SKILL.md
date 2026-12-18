@@ -48,6 +48,8 @@ If a var is missing in the agent's shell, run with `zsh -ic 'python3 scripts/sla
 | Upload a file | `upload <path> channel=C... thread_ts=... initial_comment=@-` (file and message arrive as one post). `files.upload` is retired; use `upload` |
 | Edit a message | `chat.update channel=C... ts=<msg ts> parse=none text=@-` (without `parse=none`, Slack escapes `<url\|label>` links on edit) |
 
+Write lists as `• `, `- `, `* `, `1. `, or `1) ` lines in `text`: on `chat.postMessage` and `chat.update` the script sends them as a Slack rich_text list (links, code, bold, emoji kept), since Slack shows a `•` in plain `text` as a character, not a list. Passing your own `blocks=` skips this.
+
 For multi-line text, links, or quotes, pass `text=@-` and feed a quoted heredoc outside the `zsh -ic '...'` string so nothing needs escaping:
 
 ```sh

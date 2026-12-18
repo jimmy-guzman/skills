@@ -167,7 +167,133 @@ class SlackTest(unittest.TestCase):
         r = self._run_fake("xoxc-fresh", "chat.postMessage", "channel=C1", "text=@-",
                            stdin="a 'q' \"q\"\n• <https://x|y>\n")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(FakeSlack.forms, [{"channel": "C1", "text": "a 'q' \"q\"\n• <https://x|y>"}])
+        self.assertEqual(len(FakeSlack.forms), 1)
+        self.assertEqual(FakeSlack.forms[0]["channel"], "C1")
+        self.assertEqual(FakeSlack.forms[0]["text"], "a 'q' \"q\"\n• <https://x|y>")
+
+    def _post_blocks(self, text, method="chat.postMessage", *extra):
+        r = self._run_fake("xoxc-fresh", method, "channel=C1", "text=@-", *extra, stdin=text)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        form = FakeSlack.forms[-1]
+        self.assertEqual(form["text"], text.removesuffix("\n"))  # text stays as the fallback
+        return json.loads(form["blocks"])[0]["elements"] if "blocks" in form else None
+
+    def test_bullet_lines_become_a_rich_text_list(self):
+        got = self._post_blocks("intro:\n\n• <https://x|y>: a\n- b\n\nafter\n")
+        self.assertEqual(got, [
+            {"type": "rich_text_section", "elements": [{"type": "text", "text": "intro:\n"}]},
+            {"type": "rich_text_list", "style": "bullet", "elements": [
+                {"type": "rich_text_section", "elements": [
+                    {"type": "link", "url": "https://x", "text": "y"},
+                    {"type": "text", "text": ": a"}]},
+                {"type": "rich_text_section", "elements": [{"type": "text", "text": "b"}]}]},
+            {"type": "rich_text_section", "elements": [{"type": "text", "text": "\nafter"}]},
+        ])
+
+    def test_numbered_lines_become_an_ordered_list(self):
+        got = self._post_blocks("1. one\n2) two\n", "chat.update", "ts=1.2", "parse=none")
+        self.assertEqual(got, [{"type": "rich_text_list", "style": "ordered", "elements": [
+            {"type": "rich_text_section", "elements": [{"type": "text", "text": "one"}]},
+            {"type": "rich_text_section", "elements": [{"type": "text", "text": "two"}]}]}])
+
+    def test_numbered_items_split_by_blank_lines_stay_one_list(self):
+        got = self._post_blocks("1. a\n   \n2. b\n\n3. c\n")
+        self.assertEqual(got, [{"type": "rich_text_list", "style": "ordered", "elements": [
+            {"type": "rich_text_section", "elements": [{"type": "text", "text": t}]} for t in "abc"]}])
+
+    def test_numbered_list_keeps_the_typed_start(self):
+        got = self._post_blocks("intro\n3. third\n4. fourth\n")
+        self.assertEqual(got[1]["offset"], 2)
+        self.assertEqual(len(got[1]["elements"]), 2)
+
+    def test_list_items_keep_inline_formatting(self):
+        got = self._post_blocks(":wave: hi\n• *bold <https://x|y>* _it_ ~st~ `c d` <@U1> <#C2|gen> <!here> <https://z> a &amp; b at 10:30:45\n")
+        self.assertEqual(got[0]["elements"], [{"type": "emoji", "name": "wave"}, {"type": "text", "text": " hi"}])
+        self.assertEqual(got[1]["elements"][0]["elements"], [
+            {"type": "text", "text": "bold ", "style": {"bold": True}},
+            {"type": "link", "url": "https://x", "text": "y", "style": {"bold": True}},
+            {"type": "text", "text": " "},
+            {"type": "text", "text": "it", "style": {"italic": True}},
+            {"type": "text", "text": " "},
+            {"type": "text", "text": "st", "style": {"strike": True}},
+            {"type": "text", "text": " "},
+            {"type": "text", "text": "c d", "style": {"code": True}},
+            {"type": "text", "text": " "},
+            {"type": "user", "user_id": "U1"},
+            {"type": "text", "text": " "},
+            {"type": "channel", "channel_id": "C2"},
+            {"type": "text", "text": " "},
+            {"type": "broadcast", "range": "here"},
+            {"type": "text", "text": " "},
+            {"type": "link", "url": "https://z"},
+            {"type": "text", "text": " a & b at 10:30:45"},
+        ])
+
+    def test_fenced_code_stays_preformatted_and_is_never_a_list(self):
+        got = self._post_blocks("• a\n```\n- not a list\n<https://x|y>\n```\n")
+        self.assertEqual(got[1], {"type": "rich_text_preformatted", "elements": [
+            {"type": "text", "text": "- not a list\n<https://x|y>"}]})
+
+    def test_text_on_fence_lines_is_kept(self):
+        got = self._post_blocks("• a\n```npm test```\n```code here\nmore```\n")
+        self.assertEqual(got[1:], [
+            {"type": "rich_text_preformatted", "elements": [{"type": "text", "text": "npm test"}]},
+            {"type": "rich_text_preformatted", "elements": [{"type": "text", "text": "code here\nmore"}]}])
+
+    def test_text_after_a_closing_fence_is_not_code(self):
+        got = self._post_blocks("• step\n```npm test``` runs tests\n• next\n")
+        self.assertEqual(got[1:], [
+            {"type": "rich_text_preformatted", "elements": [{"type": "text", "text": "npm test"}]},
+            {"type": "rich_text_section", "elements": [{"type": "text", "text": "runs tests"}]},
+            {"type": "rich_text_list", "style": "bullet", "elements": [
+                {"type": "rich_text_section", "elements": [{"type": "text", "text": "next"}]}]}])
+
+    def test_fence_pair_mid_line_is_inline_code(self):
+        got = self._post_blocks("• a\nRun ```npm test``` now\n")
+        self.assertEqual(got[1], {"type": "rich_text_section", "elements": [
+            {"type": "text", "text": "Run "},
+            {"type": "text", "text": "npm test", "style": {"code": True}},
+            {"type": "text", "text": " now"}]})
+
+    def test_unclosed_fence_stays_text(self):
+        got = self._post_blocks("• a\n```code\nb\n")
+        self.assertEqual(got[1], {"type": "rich_text_section", "elements": [{"type": "text", "text": "```code\nb"}]})
+
+    def test_empty_fence_sends_no_code_block(self):
+        got = self._post_blocks("• a\n```\n\n   \n```\n")
+        self.assertNotIn("rich_text_preformatted", [p["type"] for p in got])
+
+    def test_quote_lines_become_a_quote(self):
+        got = self._post_blocks("• a\n> q1\n&gt; q2\nafter\n")
+        self.assertEqual(got[1:], [
+            {"type": "rich_text_quote", "elements": [{"type": "text", "text": "q1\nq2"}]},
+            {"type": "rich_text_section", "elements": [{"type": "text", "text": "after"}]}])
+
+    def test_special_mentions_map_to_their_elements(self):
+        got = self._post_blocks("• <!date^1392734382^{date_short}|Feb 18> <!subteam^S1|@t> <!foo|x>"
+                                " <!date^5^{date}^https://x?a=1&amp;b=2> <!foo> <!channel>\n")
+        self.assertEqual(got[0]["elements"][0]["elements"], [
+            {"type": "date", "timestamp": 1392734382, "format": "{date_short}", "fallback": "Feb 18"},
+            {"type": "text", "text": " "},
+            {"type": "usergroup", "usergroup_id": "S1"},
+            {"type": "text", "text": " x "},
+            {"type": "date", "timestamp": 5, "format": "{date}", "url": "https://x?a=1&b=2"},
+            {"type": "text", "text": " <!foo> "},
+            {"type": "broadcast", "range": "channel"},
+        ])
+
+    def test_text_without_list_lines_sends_no_blocks(self):
+        self.assertIsNone(self._post_blocks("plain *text* with - a dash\n```\n- in a fence\n```\n"))
+
+    def test_caller_blocks_are_left_alone(self):
+        r = self._run_fake("xoxc-fresh", "chat.postMessage", "channel=C1", "text=• a", "blocks=[]")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(FakeSlack.forms[-1]["blocks"], "[]")
+
+    def test_other_methods_never_get_blocks(self):
+        r = self._run_fake("xoxc-fresh", "chat.postEphemeral", "channel=C1", "user=U1", "text=• a")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("blocks", FakeSlack.forms[-1])
 
     def test_upload_sends_bytes_and_completes(self):
         with tempfile.TemporaryDirectory() as d:
